@@ -1,0 +1,22 @@
+{
+  "conductor": "CARO RODRIGUEZ",
+  "documento": "1026296507",
+  "placa": "BBC123",
+  "ceco": "34567",
+  "num_servicio": "095932",
+  "proyecto": "Paqueteteverelejos",
+  "origen": "BOGOTA",
+  "destino": " A LA CHINGADA",
+  "tipo_servicio": "PERIFERIA",
+  "servicio_adicional": "NO",
+  "kilometraje": 2356.0,
+  "fecha_envio": "2026-12-06",
+  "gps": "No capturado",
+  "hora_envio": "06:25:07",
+  "_tipo": "inicio_operativo",
+  "_enviado_en": "2026-12-06T06:25:08",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/RCN_095932/20261206_062507_CARO_RODRIGUEZ_1.jpg"
+  ],
+  "_carpeta_soporte": "RCN_095932"
+}
