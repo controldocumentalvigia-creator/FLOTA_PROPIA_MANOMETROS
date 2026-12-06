@@ -5,7 +5,7 @@ from PIL import Image
 import io
 import json
 import pandas as pd
-import pytz # NUEVA LIBRERÍA PARA ZONA HORARIA
+import pytz
 
 # Librerías para Google Drive
 from google.oauth2 import service_account
@@ -23,6 +23,11 @@ def obtener_hora_colombia():
 
 def get_drive_service():
     creds_info = json.loads(st.secrets["GOOGLE_SERVICE_ACCOUNT_JSON"])
+    
+    # CORRECCIÓN PARA EL ERROR DE CONTROL CHARACTER
+    if "private_key" in creds_info:
+        creds_info["private_key"] = creds_info["private_key"].replace("\\n", "\n")
+        
     creds = service_account.Credentials.from_service_account_info(
         creds_info,
         scopes=['https://www.googleapis.com/auth/drive']
@@ -65,7 +70,6 @@ def guardar_envio_drive(tipo_servicio: str, datos: dict, archivos: list, subcarp
 # COMPONENTES EN TIEMPO REAL (GPS y RELOJ)
 # ==========================================
 def obtener_datos_tiempo_real():
-    # El reloj ahora usa JavaScript y lo formatea directo a la zona horaria de Bogotá
     components.html(
         """
         <script>
@@ -238,8 +242,8 @@ else:
         def procesar_envio(tipo_servicio, datos, archivos, subcarpeta):
             try:
                 datos["gps"] = coords_gps
-                datos["hora_envio"] = obtener_hora_colombia().strftime("%H:%M:%S") # Hora corregida
-                datos["fecha_envio"] = obtener_hora_colombia().strftime("%Y-%m-%d") # Fecha corregida
+                datos["hora_envio"] = obtener_hora_colombia().strftime("%H:%M:%S")
+                datos["fecha_envio"] = obtener_hora_colombia().strftime("%Y-%m-%d")
                 with st.spinner("Subiendo a Google Drive..."):
                     guardar_envio_drive(tipo_servicio, datos, archivos, subcarpeta)
                 st.success(f"✅ Guardado en Drive. Hora Militar (Colombia): {datos['hora_envio']}")
