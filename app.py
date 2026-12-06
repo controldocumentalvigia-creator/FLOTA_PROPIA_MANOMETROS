@@ -22,9 +22,19 @@ def obtener_hora_colombia():
     return datetime.now(ZONA_HORARIA)
 
 def get_drive_service():
-    creds_info = json.loads(st.secrets["GOOGLE_SERVICE_ACCOUNT_JSON"])
+    # Leemos los Secrets
+    json_parts = st.secrets["GOOGLE_SERVICE_ACCOUNT_JSON"]
     
-    # CORRECCIÓN PARA EL ERROR DE CONTROL CHARACTER
+    # Si es una lista (como la que acabamos de crear), la unimos
+    if isinstance(json_parts, list):
+        json_str = "".join(json_parts)
+    else:
+        json_str = json_parts
+        
+    # Convertimos a diccionario
+    creds_info = json.loads(json_str)
+    
+    # Limpieza de la llave privada por si acaso
     if "private_key" in creds_info:
         creds_info["private_key"] = creds_info["private_key"].replace("\\n", "\n")
         
