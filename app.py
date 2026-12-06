@@ -1,6 +1,6 @@
 import streamlit as st
 import streamlit.components.v1 as components
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from PIL import Image
 import io
 import json
@@ -51,10 +51,8 @@ def guardar_envio(tipo: str, datos: dict, archivos: list, nombre_carpeta: str = 
         if not file_info: continue
         ext = file_info["name"].split(".")[-1].lower() if "." in file_info["name"] else "bin"
         
-        # Lógica de organización por carpeta (Remesa / RCN / Tipo)
         subcarpeta = nombre_carpeta if nombre_carpeta else tipo
         subcarpeta = str(subcarpeta).replace(" ", "_").replace("/", "-")
-        
         path = f"archivos/{subcarpeta}/{envio_id}_{i+1}.{ext}"
         
         repo.create_file(
@@ -92,12 +90,20 @@ def obtener_todos_los_datos():
     return pd.DataFrame(registros)
 
 # ==========================================
-# COMPONENTE GPS (INYECCIÓN JAVASCRIPT)
+# COMPONENTES EN TIEMPO REAL (GPS y RELOJ)
 # ==========================================
-def obtener_gps():
+def obtener_datos_tiempo_real():
     components.html(
         """
         <script>
+        function actualizarReloj() {
+            const ahora = new Date();
+            const horaMilitar = ahora.toLocaleTimeString('en-GB', { hour12: false });
+            document.getElementById('reloj-militar').innerText = "Hora actual (Militar): " + horaMilitar;
+        }
+        setInterval(actualizarReloj, 1000);
+        actualizarReloj();
+
         if (navigator.geolocation) {
             navigator.geolocation.getCurrentPosition(
                 (position) => {
@@ -108,7 +114,10 @@ def obtener_gps():
             );
         }
         </script>
-        """, height=0, width=0
+        <div id="reloj-militar" style="font-family: monospace; font-size: 18px; color: #1976D2; font-weight: bold; padding: 10px 0;">
+            Cargando reloj...
+        </div>
+        """, height=50, width=0
     )
     query_params = st.query_params
     if "gps" in query_params:
@@ -116,7 +125,7 @@ def obtener_gps():
     return "No capturado"
 
 # ==========================================
-# LÓGICA ANALÍTICA DE TRANSPORTE
+# LÓGICA ANALÍTICA DE TRANSPORTE Y FATIGA
 # ==========================================
 def calcular_metricas_transporte(df):
     if df.empty: return pd.DataFrame()
@@ -124,6 +133,7 @@ def calcular_metricas_transporte(df):
     df['datetime'] = pd.to_datetime(df['fecha_envio'] + ' ' + df['hora_envio'])
     df['kilometraje'] = pd.to_numeric(df['kilometraje'], errors='coerce')
     
+    # Identificador de ciclo
     df['id_ciclo'] = df['documento'] + "_" + df.get('n_remesa', df.get('num_servicio', 'SIN_ID'))
     
     ciclos = []
@@ -147,6 +157,17 @@ def calcular_metricas_transporte(df):
         t_fin_serv = p4.iloc[0]['datetime'] if not p4.empty else t_ini_serv
         t_fin = p5.iloc[0]['datetime']
         
+        # Cálculo de Fatiga (Horas Efectivas de Trabajo)
+        # Tiempo total de la jornada
+        horas_jornada = (t_fin - t_ini).total_seconds() / 3600
+        # Tiempo en servicio (conduciendo)
+        horas_servicio = (t_fin_serv - t_ini_serv).total_seconds() / 3600 if not p3.empty and not p4.empty else 0
+        
+        # Las horas de fatiga se asumen como las horas de servicio continuo
+        horas_fatiga = horas_servicio
+        
+        alerta_fatiga = "⚠️ EXCEDE 12 HORAS" if horas_fatiga > 12 else "OK"
+        
         gps = "N/A"
         for _, row in group.iterrows():
             if "gps" in row and row["gps"] != "No capturado":
@@ -165,9 +186,9 @@ def calcular_metricas_transporte(df):
             "KM_Totales": km_fin - km_ini,
             "KM_Servicio": km_fin_serv - km_ini_serv,
             "KM_Operativos": (km_fin - km_ini) - (km_fin_serv - km_ini_serv),
-            "Horas_Totales": round((t_fin - t_ini).total_seconds() / 3600, 2),
-            "Horas_Servicio": round((t_fin_serv - t_ini_serv).total_seconds() / 3600, 2) if not p3.empty and not p4.empty else 0,
-            "Horas_Operativas": round(((t_fin - t_ini).total_seconds() - (t_fin_serv - t_ini_serv).total_seconds()) / 3600, 2) if not p3.empty and not p4.empty else round((t_fin - t_ini).total_seconds() / 3600, 2),
+            "Horas_Totales_Jornada": round(horas_jornada, 2),
+            "Horas_Efectivas_Servicio": round(horas_fatiga, 2),
+            "Alerta_Fatiga": alerta_fatiga,
             "Link_Mapa": f"https://www.google.com/maps?q={gps}" if gps != "N/A" else "Sin GPS"
         })
         
@@ -179,7 +200,6 @@ def calcular_metricas_transporte(df):
 st.set_page_config(page_title="Bitácora Conductor", page_icon="🚗", layout="wide")
 st.markdown("<style>.stButton button { width: 100%; font-size: 16px; padding: 10px; background-color: #1976D2; color: white; }</style>", unsafe_allow_html=True)
 
-# Cargar listas
 lista_conductores = obtener_lista_config("config/conductores.json")
 nombres_conductores = [c["nombre"] for c in lista_conductores] if lista_conductores else ["Error: Falta config/conductores.json"]
 lista_clientes = obtener_lista_config("config/clientes.json") or ["Error: Falta config/clientes.json"]
@@ -202,7 +222,7 @@ with st.sidebar:
 # ==========================================
 if es_admin:
     st.title("📊 Panel de Analítica de Transporte")
-    tab_dashboard, tab_config = st.tabs(["📈 Análisis Operativo", "⚙️ Bases de Datos"])
+    tab_dashboard, tab_config = st.tabs(["📈 Análisis Operativo y Fatiga", "⚙️ Bases de Datos"])
     
     with tab_dashboard:
         try:
@@ -213,22 +233,34 @@ if es_admin:
             else:
                 df_ciclos = calcular_metricas_transporte(df_raw)
                 if df_ciclos.empty:
-                    st.warning("No hay ciclos completos (faltan inicios o cierres).")
+                    st.warning("No hay ciclos completos.")
                 else:
+                    # MÉTRICAS GLOBALES
                     c1, c2, c3, c4 = st.columns(4)
                     c1.metric("KM Totales", f"{df_ciclos['KM_Totales'].sum():,.1f} km")
                     c2.metric("KM Servicio", f"{df_ciclos['KM_Servicio'].sum():,.1f} km")
                     c3.metric("KM Operativos", f"{df_ciclos['KM_Operativos'].sum():,.1f} km")
-                    c4.metric("Horas Totales", f"{df_ciclos['Horas_Totales'].sum():,.1f} h")
+                    c4.metric("Horas Totales", f"{df_ciclos['Horas_Totales_Jornada'].sum():,.1f} h")
                     
                     st.markdown("---")
-                    st.dataframe(df_ciclos, use_container_width=True, column_config={
-                        "Link_Mapa": st.column_config.LinkColumn("Ubicación GPS")
-                    })
+                    st.subheader("Detalle de Servicios y Control de Fatiga")
+                    
+                    # Estilos para la alerta
+                    def resaltar_fatiga(val):
+                        color = 'background-color: #ffcccc; color: #cc0000; font-weight: bold;' if val == "⚠️ EXCEDE 12 HORAS" else ''
+                        return color
+
+                    st.dataframe(
+                        df_ciclos.style.applymap(resaltar_fatiga, subset=['Alerta_Fatiga']), 
+                        use_container_width=True,
+                        column_config={
+                            "Link_Mapa": st.column_config.LinkColumn("Ubicación GPS")
+                        }
+                    )
                     
                     buffer = io.BytesIO()
                     with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
-                        df_ciclos.to_excel(writer, index=False, sheet_name='Analisis')
+                        df_ciclos.to_excel(writer, index=False, sheet_name='Analisis_Fatiga')
                         df_raw.to_excel(writer, index=False, sheet_name='Crudos')
                     st.download_button("📥 Descargar Excel", buffer.getvalue(), f"Reporte_{date.today()}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", type="primary")
         except Exception as e:
@@ -260,13 +292,19 @@ if es_admin:
 # VISTA 2: MODO CONDUCTOR (Formularios)
 # ==========================================
 else:
-    coords_gps = obtener_gps()
+    coords_gps = obtener_datos_tiempo_real()
 
     def selector_conductor(key_prefix):
-        nombre_sel = st.selectbox("Nombre del Conductor *", nombres_conductores, key=f"{key_prefix}_cond")
-        documento = next((c["documento"] for c in lista_conductores if c["nombre"] == nombre_sel), "")
-        if documento: st.text_input("Documento", value=documento, disabled=True, key=f"{key_prefix}_doc")
-        return nombre_sel, documento
+        doc_input = st.text_input("Ingrese su Cédula *", key=f"{key_prefix}_doc_input")
+        if doc_input:
+            conductor_encontrado = next((c["nombre"] for c in lista_conductores if c["documento"] == doc_input.strip()), None)
+            if conductor_encontrado:
+                st.text_input("Nombre del Conductor", value=conductor_encontrado, disabled=True, key=f"{key_prefix}_nombre_mostrar")
+                return conductor_encontrado, doc_input
+            else:
+                st.error("❌ Cédula no encontrada.")
+                return None, doc_input
+        return None, None
 
     def selector_placa(key_prefix):
         if not lista_placas: return st.text_input("Placa *", key=f"{key_prefix}_placa").upper()
@@ -287,9 +325,10 @@ else:
     def procesar_envio(tipo, datos, archivos, nombre_carpeta=None):
         try:
             datos["gps"] = coords_gps
+            datos["hora_envio"] = datetime.now().strftime("%H:%M:%S")
             with st.spinner("Guardando..."):
                 guardar_envio(tipo, datos, archivos, nombre_carpeta)
-            st.success("✅ Guardado correctamente.")
+            st.success(f"✅ Guardado. Hora registrada: {datos['hora_envio']}")
         except Exception as e:
             st.error(f"❌ Error: {e}")
 
@@ -312,43 +351,42 @@ else:
             destino = col_d.text_input("Destino *").upper()
             
             tipo_servicio = st.selectbox("Tipo de Servicio", ["URBANO", "PERIFERIA", "AMBOS"])
-            col1, col2 = st.columns(2)
-            hora_inicio = col1.time_input("Hora de Inicio")
-            hora_fin = col2.time_input("Hora Fin")
             
             adicional = st.radio("¿Servicio Adicional?", ["NO", "SI"])
-            if adicional == "SI":
-                col3, col4 = st.columns(2)
-                hora_add_inicio = col3.time_input("Hora Inicio Adicional")
-                hora_add_fin = col4.time_input("Hora Fin Adicional")
-            else:
-                hora_add_inicio, hora_add_fin = None, None
                 
             km_inicio = st.number_input("Kilometraje Inicial *", min_value=0.0, step=1.0, key="rcn_km_ini")
-            foto = st.camera_input("Fotografía de la Planilla *")
             
-            if st.button("Enviar Registro RCN"):
-                if not foto or not origen or not destino: st.error("Faltan campos.")
+            # Nota: st.camera_input abre la cámara trasera por defecto en móviles
+            foto = st.camera_input("Fotografía de la Planilla *", key="cam_rcn")
+            
+            if st.button("Enviar Registro de Inicio"):
+                if not conductor:
+                    st.error("Ingrese una cédula válida.")
+                elif not foto or not origen or not destino: 
+                    st.error("Faltan campos.")
                 else:
                     datos = {
                         "conductor": conductor, "documento": documento, "placa": placa, "ceco": ceco,
                         "num_servicio": num_servicio, "proyecto": proyecto, "origen": origen, "destino": destino,
-                        "tipo_servicio": tipo_servicio, "hora_inicio": str(hora_inicio), "hora_fin": str(hora_fin),
-                        "servicio_adicional": adicional, "kilometraje": km_inicio,
-                        "fecha_envio": str(date.today()), "hora_envio": datetime.now().strftime("%H:%M:%S")
+                        "tipo_servicio": tipo_servicio, "servicio_adicional": adicional, 
+                        "kilometraje": km_inicio, "fecha_envio": str(date.today())
                     }
                     procesar_envio("inicio_operativo", datos, [preparar_archivo(foto)], nombre_carpeta=f"RCN_{num_servicio}")
                     
         with tabs_rcn[1]:
             st.subheader("Datos de Cierre")
-            km_fin = st.number_input("Kilometraje Final *", min_value=0.0, step=1.0, key="rcn_km_fin")
-            foto_fin = st.camera_input("Fotografía Odómetro Final *")
+            conductor, documento = selector_conductor("rcn_fin")
             obs = st.text_area("Observaciones Finales")
+            km_fin = st.number_input("Kilometraje Final *", min_value=0.0, step=1.0, key="rcn_km_fin")
+            foto_fin = st.camera_input("Fotografía Odómetro Final *", key="cam_rcn_fin")
             
             if st.button("Cerrar Jornada RCN"):
-                if not foto_fin: st.error("Falta la foto final.")
+                if not conductor:
+                    st.error("Ingrese una cédula válida.")
+                elif not foto_fin: 
+                    st.error("Falta la foto final.")
                 else:
-                    datos = {"conductor": conductor, "documento": documento, "placa": placa, "kilometraje": km_fin, "sugerencias": obs, "fecha_envio": str(date.today()), "hora_envio": datetime.now().strftime("%H:%M:%S")}
+                    datos = {"conductor": conductor, "documento": documento, "placa": placa, "kilometraje": km_fin, "sugerencias": obs, "fecha_envio": str(date.today())}
                     procesar_envio("cierre_jornada", datos, [preparar_archivo(foto_fin)], nombre_carpeta=f"RCN_{num_servicio}")
 
     # --- FORMULARIO MULTI-CLIENTE ---
@@ -373,50 +411,60 @@ else:
             destino = col_d.text_input("Destino *").upper()
             
             if st.button("Guardar Datos y Continuar"):
-                st.session_state.remesa_actual = remesa
-                st.success("Datos guardados.")
+                if not conductor: st.error("Ingrese cédula válida.")
+                else:
+                    st.session_state.remesa_actual = remesa
+                    st.success("Datos guardados.")
 
         with tabs[1]:
             st.subheader("2. Inicio Operativo (Salida de Base)")
+            conductor, documento = selector_conductor("m2")
             km = st.number_input("Kilometraje de Salida *", min_value=0.0, step=1.0, key="m2_km")
-            foto = st.camera_input("Foto Odómetro *", key="m2_foto")
+            foto = st.camera_input("Foto Odómetro *", key="cam_m2")
             sug = st.text_area("Observaciones", key="m2_sug")
             if st.button("Registrar Salida"):
-                if not foto: st.error("Falta foto.")
+                if not conductor: st.error("Ingrese cédula válida.")
+                elif not foto: st.error("Falta foto.")
                 else:
-                    datos = {"conductor": conductor, "documento": documento, "placa": placa, "cliente": cliente, "n_remesa": remesa, "origen": origen, "destino": destino, "kilometraje": km, "sugerencias": sug, "fecha_envio": str(date.today()), "hora_envio": datetime.now().strftime("%H:%M:%S")}
+                    datos = {"conductor": conductor, "documento": documento, "placa": placa, "cliente": cliente, "n_remesa": remesa, "origen": origen, "destino": destino, "kilometraje": km, "sugerencias": sug, "fecha_envio": str(date.today())}
                     procesar_envio("inicio_operativo", datos, [preparar_archivo(foto)], nombre_carpeta=f"REMESA_{remesa}")
 
         with tabs[2]:
             st.subheader("3. Inicio del Servicio")
+            conductor, documento = selector_conductor("m3")
             km3 = st.number_input("Kilometraje *", min_value=0.0, step=1.0, key="m3_km")
-            foto3 = st.camera_input("Foto Odómetro *", key="m3_foto")
+            foto3 = st.camera_input("Foto Odómetro *", key="cam_m3")
             if st.button("Iniciar Servicio"):
-                if not foto3: st.error("Falta foto.")
+                if not conductor: st.error("Ingrese cédula válida.")
+                elif not foto3: st.error("Falta foto.")
                 else:
-                    datos = {"conductor": conductor, "documento": documento, "placa": placa, "cliente": cliente, "n_remesa": remesa, "origen": origen, "destino": destino, "kilometraje": km3, "fecha_envio": str(date.today()), "hora_envio": datetime.now().strftime("%H:%M:%S")}
+                    datos = {"conductor": conductor, "documento": documento, "placa": placa, "cliente": cliente, "n_remesa": remesa, "origen": origen, "destino": destino, "kilometraje": km3, "fecha_envio": str(date.today())}
                     procesar_envio("inicio_servicio", datos, [preparar_archivo(foto3)], nombre_carpeta=f"REMESA_{remesa}")
 
         with tabs[3]:
             st.subheader("4. Finalización del Servicio")
+            conductor, documento = selector_conductor("m4")
             km4 = st.number_input("Kilometraje *", min_value=0.0, step=1.0, key="m4_km")
-            foto_odo = st.camera_input("Foto Odómetro *", key="m4_foto")
+            foto_odo = st.camera_input("Foto Odómetro *", key="cam_m4")
             pdf = st.file_uploader("Planilla PDF *", type=["pdf"], key="m4_pdf")
             if st.button("Finalizar Servicio"):
-                if not foto_odo or not pdf: st.error("Faltan archivos.")
+                if not conductor: st.error("Ingrese cédula válida.")
+                elif not foto_odo or not pdf: st.error("Faltan archivos.")
                 else:
-                    datos = {"conductor": conductor, "documento": documento, "placa": placa, "cliente": cliente, "n_remesa": remesa, "origen": origen, "destino": destino, "kilometraje": km4, "fecha_envio": str(date.today()), "hora_envio": datetime.now().strftime("%H:%M:%S")}
+                    datos = {"conductor": conductor, "documento": documento, "placa": placa, "cliente": cliente, "n_remesa": remesa, "origen": origen, "destino": destino, "kilometraje": km4, "fecha_envio": str(date.today())}
                     procesar_envio("fin_servicio", datos, [preparar_archivo(foto_odo), preparar_archivo(pdf)], nombre_carpeta=f"REMESA_{remesa}_{cliente}")
 
         with tabs[4]:
             st.subheader("5. Cierre Operativo")
-            km5 = st.number_input("Kilometraje Final *", min_value=0.0, step=1.0, key="m5_km")
-            foto5 = st.camera_input("Foto Odómetro *", key="m5_foto")
+            conductor, documento = selector_conductor("m5")
             obs = st.text_area("Observaciones Finales", key="m5_obs")
+            km5 = st.number_input("Kilometraje Final *", min_value=0.0, step=1.0, key="m5_km")
+            foto5 = st.camera_input("Foto Odómetro *", key="cam_m5")
             if st.button("Cerrar Jornada"):
-                if not foto5: st.error("Falta foto.")
+                if not conductor: st.error("Ingrese cédula válida.")
+                elif not foto5: st.error("Falta foto.")
                 else:
-                    datos = {"conductor": conductor, "documento": documento, "placa": placa, "cliente": cliente, "n_remesa": remesa, "origen": origen, "destino": destino, "kilometraje": km5, "sugerencias": obs, "fecha_envio": str(date.today()), "hora_envio": datetime.now().strftime("%H:%M:%S")}
+                    datos = {"conductor": conductor, "documento": documento, "placa": placa, "cliente": cliente, "n_remesa": remesa, "origen": origen, "destino": destino, "kilometraje": km5, "sugerencias": obs, "fecha_envio": str(date.today())}
                     procesar_envio("cierre_jornada", datos, [preparar_archivo(foto5)], nombre_carpeta=f"REMESA_{remesa}")
                     
     else:
