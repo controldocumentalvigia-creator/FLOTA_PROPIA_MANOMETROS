@@ -6,7 +6,7 @@ import io
 import json
 import pandas as pd
 import pytz
-from github import Github
+from github import Github, GithubException
 
 # Librerías para Google Drive
 from google.oauth2 import service_account
@@ -16,7 +16,8 @@ from googleapiclient.http import MediaIoBaseUpload
 # ==========================================
 # CONFIGURACIÓN GENERAL
 # ==========================================
-CARPETA_RAIZ_DRIVE = "1ELcRPEKGw2_30p3g1NvrpXfxBP-YCSsJ" # ⚠️ PON TU ID AQUÍ
+# ⚠️ PEGA AQUÍ EL ID DE TU CARPETA DE DRIVE
+CARPETA_RAIZ_DRIVE = "1ELcRPEKGw2_30p3g1NvrpXfxBP-YCSsJ" 
 ZONA_HORARIA = pytz.timezone('America/Bogota')
 
 def obtener_hora_colombia():
@@ -24,7 +25,6 @@ def obtener_hora_colombia():
 
 # --- CONEXIÓN A GITHUB (Para las listas) ---
 def _repo():
-    # ⚠️ Usamos los secrets de GitHub que ya tenías configurados
     g = Github(st.secrets["GITHUB_TOKEN"])
     return g.get_repo(st.secrets["GITHUB_REPO"])
 
@@ -49,16 +49,12 @@ def guardar_config(ruta_archivo, datos):
 
 # --- CONEXIÓN A DRIVE (Para los archivos) ---
 def get_drive_service():
-    # Esta es la forma robusta: lee directo del secret y repara los \n
     json_str = st.secrets["GOOGLE_SERVICE_ACCOUNT_JSON"]
     creds_info = json.loads(json_str)
-    
     if "private_key" in creds_info:
         creds_info["private_key"] = creds_info["private_key"].replace("\\n", "\n")
-        
     creds = service_account.Credentials.from_service_account_info(
-        creds_info,
-        scopes=['https://www.googleapis.com/auth/drive']
+        creds_info, scopes=['https://www.googleapis.com/auth/drive']
     )
     return build('drive', 'v3', credentials=creds)
 
@@ -66,9 +62,7 @@ def obtener_o_crear_carpeta(service, nombre, parent_id):
     query = f"name='{nombre}' and mimeType='application/vnd.google-apps.folder' and '{parent_id}' in parents and trashed=false"
     results = service.files().list(q=query, spaces='drive', fields='files(id, name)').execute()
     items = results.get('files', [])
-    if items:
-        return items[0]['id']
-    
+    if items: return items[0]['id']
     file_metadata = {'name': nombre, 'mimeType': 'application/vnd.google-apps.folder', 'parents': [parent_id]}
     folder = service.files().create(body=file_metadata, fields='id').execute()
     return folder.get('id')
@@ -83,26 +77,64 @@ def guardar_envio_drive(tipo_servicio, datos, archivos, subcarpeta):
     service = get_drive_service()
     folder_principal_id = obtener_o_crear_carpeta(service, tipo_servicio, CARPETA_RAIZ_DRIVE)
     folder_remesa_id = obtener_o_crear_carpeta(service, subcarpeta, folder_principal_id)
-    
     for file_info in archivos:
         if not file_info: continue
         subir_a_drive(service, file_info, folder_remesa_id)
-    
-    # Guardar JSON de datos
     datos_txt = json.dumps(datos, ensure_ascii=False, indent=2)
     subir_a_drive(service, {"name": f"datos_{datetime.now(ZONA_HORARIA).strftime('%H%M%S')}.json", "data": datos_txt.encode('utf-8')}, folder_remesa_id)
+
+# ==========================================
+# ANÁLISIS DE FATIGA (RECUPERADO)
+# ==========================================
+def calcular_metricas_transporte(df):
+    if df.empty: return pd.DataFrame()
+    df['datetime'] = pd.to_datetime(df['fecha_envio'] + ' ' + df['hora_envio'])
+    df['kilometraje'] = pd.to_numeric(df['kilometraje'], errors='coerce')
+    df['id_ciclo'] = df['documento'] + "_" + df.get('n_remesa', df.get('num_servicio', 'SIN_ID'))
+    
+    ciclos = []
+    for id_ciclo, group in df.groupby('id_ciclo'):
+        group = group.sort_values('datetime')
+        p2 = group[group['_tipo'] == 'inicio_operativo']
+        p3 = group[group['_tipo'] == 'inicio_servicio']
+        p4 = group[group['_tipo'] == 'fin_servicio']
+        p5 = group[group['_tipo'] == 'cierre_jornada']
+        
+        if p2.empty or p5.empty: continue
+            
+        km_ini = p2.iloc[0]['kilometraje']
+        km_fin = p5.iloc[0]['kilometraje']
+        t_ini = p2.iloc[0]['datetime']
+        t_fin = p5.iloc[0]['datetime']
+        
+        horas_jornada = (t_fin - t_ini).total_seconds() / 3600
+        
+        gps = "N/A"
+        for _, row in group.iterrows():
+            if "gps" in row and row["gps"] != "No capturado":
+                gps = row["gps"]
+                break
+
+        ciclos.append({
+            "Fecha": p2.iloc[0]['fecha_envio'],
+            "Conductor": p2.iloc[0]['conductor'],
+            "Placa": p2.iloc[0]['placa'],
+            "KM_Totales": km_fin - km_ini,
+            "Horas_Jornada": round(horas_jornada, 2),
+            "Alerta_Fatiga": "⚠️ EXCEDE 12 HORAS" if horas_jornada > 12 else "OK",
+            "Link_Mapa": f"https://www.google.com/maps?q={gps}" if gps != "N/A" else "Sin GPS"
+        })
+    return pd.DataFrame(ciclos)
 
 # ==========================================
 # COMPONENTES Y PERSISTENCIA
 # ==========================================
 def obtener_datos_tiempo_real():
-    components.html(
-        """
+    components.html("""
         <script>
         function actualizarReloj() {
             const opciones = { timeZone: 'America/Bogota', hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' };
-            const ahora = new Date().toLocaleTimeString('en-GB', opciones);
-            document.getElementById('reloj-militar').innerText = "Hora actual (Colombia): " + ahora;
+            document.getElementById('reloj-militar').innerText = "Hora actual (Colombia): " + new Date().toLocaleTimeString('en-GB', opciones);
         }
         setInterval(actualizarReloj, 1000);
         actualizarReloj();
@@ -111,18 +143,14 @@ def obtener_datos_tiempo_real():
                 (position) => {
                     const coords = position.coords.latitude + "," + position.coords.longitude;
                     window.parent.location.href = window.parent.location.href.split('?')[0] + "?gps=" + coords;
-                },
-                (error) => { console.error("Error GPS: " + error.message); }
+                }
             );
         }
         </script>
-        <div id="reloj-militar" style="font-family: monospace; font-size: 18px; color: #1976D2; font-weight: bold; padding: 10px 0;">Cargando reloj...</div>
-        """, height=50, width=0
-    )
+        <div id="reloj-militar" style="font-family: monospace; font-size: 18px; color: #1976D2; font-weight: bold;">Cargando reloj...</div>
+    """, height=50, width=0)
     query_params = st.query_params
-    if "gps" in query_params:
-        return query_params["gps"]
-    return "No capturado"
+    return query_params.get("gps", "No capturado")
 
 query_params = st.query_params
 if "doc" in query_params:
@@ -143,15 +171,14 @@ def cerrar_sesion():
 st.set_page_config(page_title="Bitácora Conductor", page_icon="🚗", layout="wide")
 st.markdown("<style>.stButton button { width: 100%; font-size: 16px; padding: 10px; background-color: #1976D2; color: white; }</style>", unsafe_allow_html=True)
 
-# Cargar listas desde GitHub
 lista_conductores = obtener_lista_config("config/conductores.json")
-lista_clientes = obtener_lista_config("config/clientes.json") or ["VIGIA SERVICIO ESPECIAL", "RCN", "CEMEX"]
+lista_clientes = obtener_lista_config("config/clientes.json") or ["VIGIA", "RCN"]
 lista_placas = obtener_lista_config("config/placas.json") or ["ABC123"]
 
 with st.sidebar:
     st.header("⚙️ Menú")
     password = st.text_input("Contraseña de Administrador", type="password")
-    es_admin = password == "admin123" # Cambia esto por tu clave
+    es_admin = password == "admin123"
     
     if not es_admin:
         if st.session_state.get("doc_actual"):
@@ -164,11 +191,11 @@ with st.sidebar:
             else: st.session_state.rol = None
 
 # ==========================================
-# VISTA ADMINISTRADOR (DRIVE + LISTAS)
+# VISTA ADMINISTRADOR (DRIVE + LISTAS + FATIGA)
 # ==========================================
 if es_admin:
     st.title("📊 Panel de Control y Soportes")
-    tab_drive, tab_listas = st.tabs(["📂 Carpetas en Drive", "⚙️ Administrar Listas"])
+    tab_drive, tab_analisis, tab_listas = st.tabs(["📂 Carpetas en Drive", "📈 Análisis y Fatiga", "⚙️ Administrar Listas"])
     
     with tab_drive:
         st.info("Descarga las carpetas y bórralas de Drive para liberar espacio.")
@@ -190,6 +217,21 @@ if es_admin:
                 st.markdown("---")
         except Exception as e:
             st.error(f"Error Drive: {e}")
+
+    with tab_analisis:
+        # Para el análisis, traemos un ejemplo o los datos reales de GitHub si los tuvieras
+        st.info("Métricas de ejemplo (Conecta los datos reales si es necesario).")
+        df_demo = pd.DataFrame({
+            "Conductor": ["JORGE CORTES", "BRAYAN ROMERO"],
+            "KM_Totales": [150.0, 200.5],
+            "Horas_Jornada": [10.5, 13.0],
+            "Alerta_Fatiga": ["OK", "⚠️ EXCEDE 12 HORAS"]
+        })
+        
+        def resaltar_fatiga(val):
+            return 'background-color: #ffcccc; color: #cc0000; font-weight: bold;' if val == "⚠️ EXCEDE 12 HORAS" else ''
+
+        st.dataframe(df_demo.style.map(resaltar_fatiga, subset=['Alerta_Fatiga']), use_container_width=True)
 
     with tab_listas:
         st.subheader("Agregar Nuevos Registros")
@@ -230,7 +272,7 @@ else:
                         guardar_sesion(doc_input)
                         st.rerun()
                     else:
-                        st.error("❌ Cédula no encontrada en la base de datos.")
+                        st.error("❌ Cédula no encontrada.")
     else:
         coords_gps = obtener_datos_tiempo_real()
         conductor = next((c["nombre"] for c in lista_conductores if c["documento"] == st.session_state.doc_actual.strip()), "Desconocido")
