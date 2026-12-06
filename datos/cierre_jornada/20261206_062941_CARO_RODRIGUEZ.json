@@ -1,0 +1,20 @@
+{
+  "conductor": "CARO RODRIGUEZ",
+  "documento": "1026296507",
+  "placa": "BBC123",
+  "cliente": "VIGIA SERVICIO ESPECIAL",
+  "n_remesa": "1234",
+  "origen": "BOGOTA",
+  "destino": "LA PROFUNDIDAD DEL MAR",
+  "kilometraje": 568.0,
+  "sugerencias": "Llegué al fondo y Vi que no había nada y me devolví por dónde vine, pinches lineas",
+  "fecha_envio": "2026-12-06",
+  "gps": "No capturado",
+  "hora_envio": "06:29:41",
+  "_tipo": "cierre_jornada",
+  "_enviado_en": "2026-12-06T06:29:43",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/REMESA_1234/20261206_062941_CARO_RODRIGUEZ_1.jpg"
+  ],
+  "_carpeta_soporte": "REMESA_1234"
+}
