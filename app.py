@@ -1,6 +1,6 @@
 import streamlit as st
 import streamlit.components.v1 as components
-from datetime import datetime, date, timedelta
+from datetime import datetime, date
 from PIL import Image
 import io
 import json
@@ -133,7 +133,6 @@ def calcular_metricas_transporte(df):
     df['datetime'] = pd.to_datetime(df['fecha_envio'] + ' ' + df['hora_envio'])
     df['kilometraje'] = pd.to_numeric(df['kilometraje'], errors='coerce')
     
-    # Identificador de ciclo
     df['id_ciclo'] = df['documento'] + "_" + df.get('n_remesa', df.get('num_servicio', 'SIN_ID'))
     
     ciclos = []
@@ -157,13 +156,8 @@ def calcular_metricas_transporte(df):
         t_fin_serv = p4.iloc[0]['datetime'] if not p4.empty else t_ini_serv
         t_fin = p5.iloc[0]['datetime']
         
-        # Cálculo de Fatiga (Horas Efectivas de Trabajo)
-        # Tiempo total de la jornada
         horas_jornada = (t_fin - t_ini).total_seconds() / 3600
-        # Tiempo en servicio (conduciendo)
         horas_servicio = (t_fin_serv - t_ini_serv).total_seconds() / 3600 if not p3.empty and not p4.empty else 0
-        
-        # Las horas de fatiga se asumen como las horas de servicio continuo
         horas_fatiga = horas_servicio
         
         alerta_fatiga = "⚠️ EXCEDE 12 HORAS" if horas_fatiga > 12 else "OK"
@@ -195,14 +189,33 @@ def calcular_metricas_transporte(df):
     return pd.DataFrame(ciclos)
 
 # ==========================================
-# CONFIGURACIÓN DE LA PÁGINA
+# CONFIGURACIÓN DE LA PÁGINA Y PERSISTENCIA
 # ==========================================
 st.set_page_config(page_title="Bitácora Conductor", page_icon="🚗", layout="wide")
 st.markdown("<style>.stButton button { width: 100%; font-size: 16px; padding: 10px; background-color: #1976D2; color: white; }</style>", unsafe_allow_html=True)
 
+# --- SISTEMA DE PERSISTENCIA POR URL ---
+query_params = st.query_params
+
+def guardar_sesion(doc):
+    st.query_params["doc"] = doc
+    st.session_state.doc_actual = doc
+
+def cerrar_sesion():
+    st.query_params.clear()
+    st.session_state.clear()
+    st.rerun()
+
+# Recuperar la cédula si existe en la URL
+if "doc" in query_params:
+    st.session_state.doc_actual = query_params["doc"]
+
+# --------------------------------------------------
+# LOGICA ADMIN / CONDUCTOR
+# --------------------------------------------------
 lista_conductores = obtener_lista_config("config/conductores.json")
-nombres_conductores = [c["nombre"] for c in lista_conductores] if lista_conductores else ["Error: Falta config/conductores.json"]
-lista_clientes = obtener_lista_config("config/clientes.json") or ["Error: Falta config/clientes.json"]
+nombres_conductores = [c["nombre"] for c in lista_conductores] if lista_conductores else []
+lista_clientes = obtener_lista_config("config/clientes.json") or []
 lista_placas = obtener_lista_config("config/placas.json") or []
 
 with st.sidebar:
@@ -212,13 +225,18 @@ with st.sidebar:
     
     if not es_admin:
         st.markdown("---")
-        rol = st.selectbox("Seleccione su Coordinador", ["Seleccione...", "Coordinador RCN", "Coordinador Multi-Cliente"])
-        if rol == "Coordinador RCN": st.session_state.rol = "rcn"
-        elif rol == "Coordinador Multi-Cliente": st.session_state.rol = "multi"
-        else: st.session_state.rol = None
+        # Si ya hay una sesión de conductor activa, mostramos botón de cerrar
+        if "doc_actual" in st.session_state and st.session_state.doc_actual:
+            st.success("✅ Sesión de conductor activa")
+            st.button("Cerrar Sesión (Cambiar Conductor)", on_click=cerrar_sesion)
+        else:
+            rol = st.selectbox("Seleccione su Coordinador", ["Seleccione...", "Coordinador RCN", "Coordinador Multi-Cliente"])
+            if rol == "Coordinador RCN": st.session_state.rol = "rcn"
+            elif rol == "Coordinador Multi-Cliente": st.session_state.rol = "multi"
+            else: st.session_state.rol = None
 
 # ==========================================
-# VISTA 1: MODO ADMINISTRADOR (ANALISTA)
+# VISTA 1: MODO ADMINISTRADOR
 # ==========================================
 if es_admin:
     st.title("📊 Panel de Analítica de Transporte")
@@ -235,7 +253,6 @@ if es_admin:
                 if df_ciclos.empty:
                     st.warning("No hay ciclos completos.")
                 else:
-                    # MÉTRICAS GLOBALES
                     c1, c2, c3, c4 = st.columns(4)
                     c1.metric("KM Totales", f"{df_ciclos['KM_Totales'].sum():,.1f} km")
                     c2.metric("KM Servicio", f"{df_ciclos['KM_Servicio'].sum():,.1f} km")
@@ -245,7 +262,6 @@ if es_admin:
                     st.markdown("---")
                     st.subheader("Detalle de Servicios y Control de Fatiga")
                     
-                    # Estilos para la alerta
                     def resaltar_fatiga(val):
                         color = 'background-color: #ffcccc; color: #cc0000; font-weight: bold;' if val == "⚠️ EXCEDE 12 HORAS" else ''
                         return color
@@ -253,9 +269,7 @@ if es_admin:
                     st.dataframe(
                         df_ciclos.style.applymap(resaltar_fatiga, subset=['Alerta_Fatiga']), 
                         use_container_width=True,
-                        column_config={
-                            "Link_Mapa": st.column_config.LinkColumn("Ubicación GPS")
-                        }
+                        column_config={"Link_Mapa": st.column_config.LinkColumn("Ubicación GPS")}
                     )
                     
                     buffer = io.BytesIO()
@@ -289,22 +303,10 @@ if es_admin:
             st.dataframe(pd.DataFrame(lista_placas, columns=["Placa"]), use_container_width=True)
 
 # ==========================================
-# VISTA 2: MODO CONDUCTOR (Formularios)
+# VISTA 2: MODO CONDUCTOR
 # ==========================================
 else:
     coords_gps = obtener_datos_tiempo_real()
-
-    def selector_conductor(key_prefix):
-        doc_input = st.text_input("Ingrese su Cédula *", key=f"{key_prefix}_doc_input")
-        if doc_input:
-            conductor_encontrado = next((c["nombre"] for c in lista_conductores if c["documento"] == doc_input.strip()), None)
-            if conductor_encontrado:
-                st.text_input("Nombre del Conductor", value=conductor_encontrado, disabled=True, key=f"{key_prefix}_nombre_mostrar")
-                return conductor_encontrado, doc_input
-            else:
-                st.error("❌ Cédula no encontrada.")
-                return None, doc_input
-        return None, None
 
     def selector_placa(key_prefix):
         if not lista_placas: return st.text_input("Placa *", key=f"{key_prefix}_placa").upper()
@@ -332,140 +334,150 @@ else:
         except Exception as e:
             st.error(f"❌ Error: {e}")
 
+    # Lógica para identificar al conductor actual
+    conductor = None
+    doc_actual = st.session_state.get("doc_actual", "")
+    
+    if doc_actual:
+        conductor = next((c["nombre"] for c in lista_conductores if c["documento"] == doc_actual.strip()), None)
+
     # --- FORMULARIO RCN ---
     if st.session_state.get("rol") == "rcn":
         st.title("🚗 Bitácora RCN")
         st.caption(f"Ubicación actual: {coords_gps}")
-        tabs_rcn = st.tabs(["1. Inicio RCN", "2. Fin RCN"])
         
-        with tabs_rcn[0]:
-            st.subheader("Datos de Salida")
-            conductor, documento = selector_conductor("rcn")
-            placa = selector_placa("rcn")
-            ceco = st.text_input("CeCo *")
-            num_servicio = st.text_input("N° de Servicio *")
-            proyecto = st.text_input("Nombre del Proyecto *")
+        if not conductor:
+            doc_input = st.text_input("Ingrese su Cédula para iniciar *", key="rcn_login")
+            if st.button("Ingresar"):
+                if doc_input:
+                    c_name = next((c["nombre"] for c in lista_conductores if c["documento"] == doc_input.strip()), None)
+                    if c_name:
+                        guardar_sesion(doc_input)
+                        st.rerun()
+                    else:
+                        st.error("❌ Cédula no encontrada.")
+        else:
+            st.success(f"Conductor: {conductor} ({doc_actual})")
+            tabs_rcn = st.tabs(["1. Inicio RCN", "2. Fin RCN"])
             
-            col_o, col_d = st.columns(2)
-            origen = col_o.text_input("Origen *").upper()
-            destino = col_d.text_input("Destino *").upper()
-            
-            tipo_servicio = st.selectbox("Tipo de Servicio", ["URBANO", "PERIFERIA", "AMBOS"])
-            
-            adicional = st.radio("¿Servicio Adicional?", ["NO", "SI"])
+            with tabs_rcn[0]:
+                st.subheader("Datos de Salida")
+                placa = selector_placa("rcn")
+                ceco = st.text_input("CeCo *")
+                num_servicio = st.text_input("N° de Servicio *")
+                proyecto = st.text_input("Nombre del Proyecto *")
                 
-            km_inicio = st.number_input("Kilometraje Inicial *", min_value=0.0, step=1.0, key="rcn_km_ini")
-            
-            # Nota: st.camera_input abre la cámara trasera por defecto en móviles
-            foto = st.camera_input("Fotografía de la Planilla *", key="cam_rcn")
-            
-            if st.button("Enviar Registro de Inicio"):
-                if not conductor:
-                    st.error("Ingrese una cédula válida.")
-                elif not foto or not origen or not destino: 
-                    st.error("Faltan campos.")
-                else:
-                    datos = {
-                        "conductor": conductor, "documento": documento, "placa": placa, "ceco": ceco,
-                        "num_servicio": num_servicio, "proyecto": proyecto, "origen": origen, "destino": destino,
-                        "tipo_servicio": tipo_servicio, "servicio_adicional": adicional, 
-                        "kilometraje": km_inicio, "fecha_envio": str(date.today())
-                    }
-                    procesar_envio("inicio_operativo", datos, [preparar_archivo(foto)], nombre_carpeta=f"RCN_{num_servicio}")
-                    
-        with tabs_rcn[1]:
-            st.subheader("Datos de Cierre")
-            conductor, documento = selector_conductor("rcn_fin")
-            obs = st.text_area("Observaciones Finales")
-            km_fin = st.number_input("Kilometraje Final *", min_value=0.0, step=1.0, key="rcn_km_fin")
-            foto_fin = st.camera_input("Fotografía Odómetro Final *", key="cam_rcn_fin")
-            
-            if st.button("Cerrar Jornada RCN"):
-                if not conductor:
-                    st.error("Ingrese una cédula válida.")
-                elif not foto_fin: 
-                    st.error("Falta la foto final.")
-                else:
-                    datos = {"conductor": conductor, "documento": documento, "placa": placa, "kilometraje": km_fin, "sugerencias": obs, "fecha_envio": str(date.today())}
-                    procesar_envio("cierre_jornada", datos, [preparar_archivo(foto_fin)], nombre_carpeta=f"RCN_{num_servicio}")
+                col_o, col_d = st.columns(2)
+                origen = col_o.text_input("Origen *").upper()
+                destino = col_d.text_input("Destino *").upper()
+                
+                tipo_servicio = st.selectbox("Tipo de Servicio", ["URBANO", "PERIFERIA", "AMBOS"])
+                adicional = st.radio("¿Servicio Adicional?", ["NO", "SI"])
+                km_inicio = st.number_input("Kilometraje Inicial *", min_value=0.0, step=1.0, key="rcn_km_ini")
+                foto = st.camera_input("Fotografía de la Planilla *", key="cam_rcn")
+                
+                if st.button("Enviar Registro de Inicio"):
+                    if not foto or not origen or not destino: st.error("Faltan campos.")
+                    else:
+                        datos = {
+                            "conductor": conductor, "documento": doc_actual, "placa": placa, "ceco": ceco,
+                            "num_servicio": num_servicio, "proyecto": proyecto, "origen": origen, "destino": destino,
+                            "tipo_servicio": tipo_servicio, "servicio_adicional": adicional, 
+                            "kilometraje": km_inicio, "fecha_envio": str(date.today())
+                        }
+                        procesar_envio("inicio_operativo", datos, [preparar_archivo(foto)], nombre_carpeta=f"RCN_{num_servicio}")
+                        
+            with tabs_rcn[1]:
+                st.subheader("Datos de Cierre")
+                obs = st.text_area("Observaciones Finales")
+                km_fin = st.number_input("Kilometraje Final *", min_value=0.0, step=1.0, key="rcn_km_fin")
+                foto_fin = st.camera_input("Fotografía Odómetro Final *", key="cam_rcn_fin")
+                
+                if st.button("Cerrar Jornada RCN"):
+                    if not foto_fin: st.error("Falta la foto final.")
+                    else:
+                        datos = {"conductor": conductor, "documento": doc_actual, "placa": placa, "kilometraje": km_fin, "sugerencias": obs, "fecha_envio": str(date.today())}
+                        procesar_envio("cierre_jornada", datos, [preparar_archivo(foto_fin)], nombre_carpeta=f"RCN_{num_servicio}")
 
     # --- FORMULARIO MULTI-CLIENTE ---
     elif st.session_state.get("rol") == "multi":
         st.title("🚗 Bitácora Multi-Cliente")
         st.caption(f"Ubicación actual: {coords_gps}")
-        tabs = st.tabs(["1. Datos", "2. Inicio Operativo", "3. Inicio Servicio", "4. Fin Servicio", "5. Cierre"])
         
-        if "remesa_actual" not in st.session_state: st.session_state.remesa_actual = ""
+        if not conductor:
+            doc_input = st.text_input("Ingrese su Cédula para iniciar *", key="multi_login")
+            if st.button("Ingresar"):
+                if doc_input:
+                    c_name = next((c["nombre"] for c in lista_conductores if c["documento"] == doc_input.strip()), None)
+                    if c_name:
+                        guardar_sesion(doc_input)
+                        st.rerun()
+                    else:
+                        st.error("❌ Cédula no encontrada.")
+        else:
+            st.success(f"Conductor: {conductor} ({doc_actual})")
+            
+            if "remesa_actual" not in st.session_state: st.session_state.remesa_actual = ""
+            tabs = st.tabs(["1. Datos", "2. Inicio Operativo", "3. Inicio Servicio", "4. Fin Servicio", "5. Cierre"])
 
-        with tabs[0]:
-            st.subheader("1. Datos del Conductor y Ruta")
-            conductor, documento = selector_conductor("m1")
-            placa = selector_placa("m1")
-            cliente = st.selectbox("Cliente *", lista_clientes, key="m1_cliente")
-            remesa = st.text_input("N° Remesa *", key="m1_remesa")
-            orden = st.text_input("N° Orden *", key="m1_orden")
-            viaje = st.text_input("N° Viaje", key="m1_viaje")
-            
-            col_o, col_d = st.columns(2)
-            origen = col_o.text_input("Origen *").upper()
-            destino = col_d.text_input("Destino *").upper()
-            
-            if st.button("Guardar Datos y Continuar"):
-                if not conductor: st.error("Ingrese cédula válida.")
-                else:
+            with tabs[0]:
+                st.subheader("1. Datos del Conductor y Ruta")
+                placa = selector_placa("m1")
+                cliente = st.selectbox("Cliente *", lista_clientes, key="m1_cliente")
+                remesa = st.text_input("N° Remesa *", key="m1_remesa")
+                orden = st.text_input("N° Orden *", key="m1_orden")
+                viaje = st.text_input("N° Viaje", key="m1_viaje")
+                
+                col_o, col_d = st.columns(2)
+                origen = col_o.text_input("Origen *").upper()
+                destino = col_d.text_input("Destino *").upper()
+                
+                if st.button("Guardar Datos y Continuar"):
                     st.session_state.remesa_actual = remesa
                     st.success("Datos guardados.")
 
-        with tabs[1]:
-            st.subheader("2. Inicio Operativo (Salida de Base)")
-            conductor, documento = selector_conductor("m2")
-            km = st.number_input("Kilometraje de Salida *", min_value=0.0, step=1.0, key="m2_km")
-            foto = st.camera_input("Foto Odómetro *", key="cam_m2")
-            sug = st.text_area("Observaciones", key="m2_sug")
-            if st.button("Registrar Salida"):
-                if not conductor: st.error("Ingrese cédula válida.")
-                elif not foto: st.error("Falta foto.")
-                else:
-                    datos = {"conductor": conductor, "documento": documento, "placa": placa, "cliente": cliente, "n_remesa": remesa, "origen": origen, "destino": destino, "kilometraje": km, "sugerencias": sug, "fecha_envio": str(date.today())}
-                    procesar_envio("inicio_operativo", datos, [preparar_archivo(foto)], nombre_carpeta=f"REMESA_{remesa}")
+            with tabs[1]:
+                st.subheader("2. Inicio Operativo (Salida de Base)")
+                km = st.number_input("Kilometraje de Salida *", min_value=0.0, step=1.0, key="m2_km")
+                foto = st.camera_input("Foto Odómetro *", key="cam_m2")
+                sug = st.text_area("Observaciones", key="m2_sug")
+                if st.button("Registrar Salida"):
+                    if not foto: st.error("Falta foto.")
+                    else:
+                        datos = {"conductor": conductor, "documento": doc_actual, "placa": placa, "cliente": cliente, "n_remesa": st.session_state.remesa_actual, "origen": origen, "destino": destino, "kilometraje": km, "sugerencias": sug, "fecha_envio": str(date.today())}
+                        procesar_envio("inicio_operativo", datos, [preparar_archivo(foto)], nombre_carpeta=f"REMESA_{st.session_state.remesa_actual}")
 
-        with tabs[2]:
-            st.subheader("3. Inicio del Servicio")
-            conductor, documento = selector_conductor("m3")
-            km3 = st.number_input("Kilometraje *", min_value=0.0, step=1.0, key="m3_km")
-            foto3 = st.camera_input("Foto Odómetro *", key="cam_m3")
-            if st.button("Iniciar Servicio"):
-                if not conductor: st.error("Ingrese cédula válida.")
-                elif not foto3: st.error("Falta foto.")
-                else:
-                    datos = {"conductor": conductor, "documento": documento, "placa": placa, "cliente": cliente, "n_remesa": remesa, "origen": origen, "destino": destino, "kilometraje": km3, "fecha_envio": str(date.today())}
-                    procesar_envio("inicio_servicio", datos, [preparar_archivo(foto3)], nombre_carpeta=f"REMESA_{remesa}")
+            with tabs[2]:
+                st.subheader("3. Inicio del Servicio")
+                km3 = st.number_input("Kilometraje *", min_value=0.0, step=1.0, key="m3_km")
+                foto3 = st.camera_input("Foto Odómetro *", key="cam_m3")
+                if st.button("Iniciar Servicio"):
+                    if not foto3: st.error("Falta foto.")
+                    else:
+                        datos = {"conductor": conductor, "documento": doc_actual, "placa": placa, "cliente": cliente, "n_remesa": st.session_state.remesa_actual, "origen": origen, "destino": destino, "kilometraje": km3, "fecha_envio": str(date.today())}
+                        procesar_envio("inicio_servicio", datos, [preparar_archivo(foto3)], nombre_carpeta=f"REMESA_{st.session_state.remesa_actual}")
 
-        with tabs[3]:
-            st.subheader("4. Finalización del Servicio")
-            conductor, documento = selector_conductor("m4")
-            km4 = st.number_input("Kilometraje *", min_value=0.0, step=1.0, key="m4_km")
-            foto_odo = st.camera_input("Foto Odómetro *", key="cam_m4")
-            pdf = st.file_uploader("Planilla PDF *", type=["pdf"], key="m4_pdf")
-            if st.button("Finalizar Servicio"):
-                if not conductor: st.error("Ingrese cédula válida.")
-                elif not foto_odo or not pdf: st.error("Faltan archivos.")
-                else:
-                    datos = {"conductor": conductor, "documento": documento, "placa": placa, "cliente": cliente, "n_remesa": remesa, "origen": origen, "destino": destino, "kilometraje": km4, "fecha_envio": str(date.today())}
-                    procesar_envio("fin_servicio", datos, [preparar_archivo(foto_odo), preparar_archivo(pdf)], nombre_carpeta=f"REMESA_{remesa}_{cliente}")
+            with tabs[3]:
+                st.subheader("4. Finalización del Servicio")
+                km4 = st.number_input("Kilometraje *", min_value=0.0, step=1.0, key="m4_km")
+                foto_odo = st.camera_input("Foto Odómetro *", key="cam_m4")
+                pdf = st.file_uploader("Planilla PDF *", type=["pdf"], key="m4_pdf")
+                if st.button("Finalizar Servicio"):
+                    if not foto_odo or not pdf: st.error("Faltan archivos.")
+                    else:
+                        datos = {"conductor": conductor, "documento": doc_actual, "placa": placa, "cliente": cliente, "n_remesa": st.session_state.remesa_actual, "origen": origen, "destino": destino, "kilometraje": km4, "fecha_envio": str(date.today())}
+                        procesar_envio("fin_servicio", datos, [preparar_archivo(foto_odo), preparar_archivo(pdf)], nombre_carpeta=f"REMESA_{st.session_state.remesa_actual}_{cliente}")
 
-        with tabs[4]:
-            st.subheader("5. Cierre Operativo")
-            conductor, documento = selector_conductor("m5")
-            obs = st.text_area("Observaciones Finales", key="m5_obs")
-            km5 = st.number_input("Kilometraje Final *", min_value=0.0, step=1.0, key="m5_km")
-            foto5 = st.camera_input("Foto Odómetro *", key="cam_m5")
-            if st.button("Cerrar Jornada"):
-                if not conductor: st.error("Ingrese cédula válida.")
-                elif not foto5: st.error("Falta foto.")
-                else:
-                    datos = {"conductor": conductor, "documento": documento, "placa": placa, "cliente": cliente, "n_remesa": remesa, "origen": origen, "destino": destino, "kilometraje": km5, "sugerencias": obs, "fecha_envio": str(date.today())}
-                    procesar_envio("cierre_jornada", datos, [preparar_archivo(foto5)], nombre_carpeta=f"REMESA_{remesa}")
+            with tabs[4]:
+                st.subheader("5. Cierre Operativo")
+                obs = st.text_area("Observaciones Finales", key="m5_obs")
+                km5 = st.number_input("Kilometraje Final *", min_value=0.0, step=1.0, key="m5_km")
+                foto5 = st.camera_input("Foto Odómetro *", key="cam_m5")
+                if st.button("Cerrar Jornada"):
+                    if not foto5: st.error("Falta foto.")
+                    else:
+                        datos = {"conductor": conductor, "documento": doc_actual, "placa": placa, "cliente": cliente, "n_remesa": st.session_state.remesa_actual, "origen": origen, "destino": destino, "kilometraje": km5, "sugerencias": obs, "fecha_envio": str(date.today())}
+                        procesar_envio("cierre_jornada", datos, [preparar_archivo(foto5)], nombre_carpeta=f"REMESA_{st.session_state.remesa_actual}")
                     
     else:
         st.info("👈 Por favor, seleccione su coordinador en el menú de la izquierda.")
