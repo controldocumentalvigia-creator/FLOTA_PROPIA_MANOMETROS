@@ -49,12 +49,18 @@ def guardar_config(ruta_archivo, datos):
 
 # --- CONEXIÓN A DRIVE (Para los archivos) ---
 def get_drive_service():
-    json_str = st.secrets["GOOGLE_SERVICE_ACCOUNT_JSON"]
-    creds_info = json.loads(json_str)
+    # 1. Leemos la sección tal como la configuramos en los Secrets
+    creds_info = dict(st.secrets["gcp_service_account"])
+    
+    # 2. LA MAGIA: Reemplazamos los saltos de línea literales (\n) por reales
+    # Esto evita el error de "Invalid control character" o "Invalid JWT"
     if "private_key" in creds_info:
         creds_info["private_key"] = creds_info["private_key"].replace("\\n", "\n")
+        
+    # 3. Creamos las credenciales
     creds = service_account.Credentials.from_service_account_info(
-        creds_info, scopes=['https://www.googleapis.com/auth/drive']
+        creds_info,
+        scopes=['https://www.googleapis.com/auth/drive']
     )
     return build('drive', 'v3', credentials=creds)
 
