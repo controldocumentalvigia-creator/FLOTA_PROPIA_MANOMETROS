@@ -1,5 +1,6 @@
 import streamlit as st
-from datetime import datetime, date, timedelta
+import streamlit.components.v1 as components
+from datetime import datetime, date
 from PIL import Image
 import io
 import json
@@ -50,8 +51,10 @@ def guardar_envio(tipo: str, datos: dict, archivos: list, nombre_carpeta: str = 
         if not file_info: continue
         ext = file_info["name"].split(".")[-1].lower() if "." in file_info["name"] else "bin"
         
+        # Lógica de organización por carpeta (Remesa / RCN / Tipo)
         subcarpeta = nombre_carpeta if nombre_carpeta else tipo
         subcarpeta = str(subcarpeta).replace(" ", "_").replace("/", "-")
+        
         path = f"archivos/{subcarpeta}/{envio_id}_{i+1}.{ext}"
         
         repo.create_file(
@@ -86,11 +89,31 @@ def obtener_todos_los_datos():
         pass 
     
     if not registros: return pd.DataFrame()
-    
-    df = pd.DataFrame(registros)
-    if "_archivos" in df.columns:
-        df["_archivos"] = df["_archivos"].apply(lambda x: " | ".join(x) if isinstance(x, list) else x)
-    return df
+    return pd.DataFrame(registros)
+
+# ==========================================
+# COMPONENTE GPS (INYECCIÓN JAVASCRIPT)
+# ==========================================
+def obtener_gps():
+    components.html(
+        """
+        <script>
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const coords = position.coords.latitude + "," + position.coords.longitude;
+                    window.parent.location.href = window.parent.location.href.split('?')[0] + "?gps=" + coords;
+                },
+                (error) => { console.error("Error GPS: " + error.message); }
+            );
+        }
+        </script>
+        """, height=0, width=0
+    )
+    query_params = st.query_params
+    if "gps" in query_params:
+        return query_params["gps"]
+    return "No capturado"
 
 # ==========================================
 # LÓGICA ANALÍTICA DE TRANSPORTE
@@ -98,78 +121,54 @@ def obtener_todos_los_datos():
 def calcular_metricas_transporte(df):
     if df.empty: return pd.DataFrame()
     
-    # Procesar fechas y kilometrajes
     df['datetime'] = pd.to_datetime(df['fecha_envio'] + ' ' + df['hora_envio'])
     df['kilometraje'] = pd.to_numeric(df['kilometraje'], errors='coerce')
     
-    # Para agrupar correctamente cada ciclo, nos apoyamos en la Remesa y la Cédula
-    df['id_ciclo'] = df['documento'] + "_" + df.get('n_remesa', 'SIN_REMESA') 
+    df['id_ciclo'] = df['documento'] + "_" + df.get('n_remesa', df.get('num_servicio', 'SIN_ID'))
     
     ciclos = []
-    
-    # Iteramos por cada ciclo (remesa) único
     for id_ciclo, group in df.groupby('id_ciclo'):
         group = group.sort_values('datetime')
         
-        # Extraer datos de cada paso
-        p2_inicio_op = group[group['_tipo'] == 'inicio_operativo']
-        p3_inicio_serv = group[group['_tipo'] == 'inicio_servicio']
-        p4_fin_serv = group[group['_tipo'] == 'fin_servicio']
-        p5_cierre_op = group[group['_tipo'] == 'cierre_jornada']
+        p2 = group[group['_tipo'] == 'inicio_operativo']
+        p3 = group[group['_tipo'] == 'inicio_servicio']
+        p4 = group[group['_tipo'] == 'fin_servicio']
+        p5 = group[group['_tipo'] == 'cierre_jornada']
         
-        if p2_inicio_op.empty or p5_cierre_op.empty:
-            continue # Si no hay inicio o cierre, el ciclo está incompleto
+        if p2.empty or p5.empty: continue
             
-        # Datos Básicos
-        conductor = p2_inicio_op.iloc[0]['conductor']
-        documento = p2_inicio_op.iloc[0]['documento']
-        placa = p2_inicio_op.iloc[0]['placa']
-        remesa = p2_inicio_op.iloc[0].get('n_remesa', 'N/A')
-        cliente = p2_inicio_op.iloc[0].get('cliente', 'N/A')
-        origen = p2_inicio_op.iloc[0].get('origen', 'N/A')
-        destino = p2_inicio_op.iloc[0].get('destino', 'N/A')
+        km_ini = p2.iloc[0]['kilometraje']
+        km_ini_serv = p3.iloc[0]['kilometraje'] if not p3.empty else km_ini
+        km_fin_serv = p4.iloc[0]['kilometraje'] if not p4.empty else km_ini_serv
+        km_fin = p5.iloc[0]['kilometraje']
         
-        # Kilometrajes
-        km_ini_op = p2_inicio_op.iloc[0]['kilometraje']
-        km_ini_serv = p3_inicio_serv.iloc[0]['kilometraje'] if not p3_inicio_serv.empty else km_ini_op
-        km_fin_serv = p4_fin_serv.iloc[0]['kilometraje'] if not p4_fin_serv.empty else km_ini_serv
-        km_fin_op = p5_cierre_op.iloc[0]['kilometraje']
+        t_ini = p2.iloc[0]['datetime']
+        t_ini_serv = p3.iloc[0]['datetime'] if not p3.empty else t_ini
+        t_fin_serv = p4.iloc[0]['datetime'] if not p4.empty else t_ini_serv
+        t_fin = p5.iloc[0]['datetime']
         
-        # Cálculo de KMs
-        km_totales = km_fin_op - km_ini_op
-        km_servicio = km_fin_serv - km_ini_serv
-        km_operativos = km_totales - km_servicio
-        if km_operativos < 0: km_operativos = 0 # Por si hay error de digitación
-        
-        # Tiempos
-        t_ini_op = p2_inicio_op.iloc[0]['datetime']
-        t_ini_serv = p3_inicio_serv.iloc[0]['datetime'] if not p3_inicio_serv.empty else t_ini_op
-        t_fin_serv = p4_fin_serv.iloc[0]['datetime'] if not p4_fin_serv.empty else t_ini_serv
-        t_fin_op = p5_cierre_op.iloc[0]['datetime']
-        
-        # Cálculo de Horas
-        horas_totales = (t_fin_op - t_ini_op).total_seconds() / 3600
-        horas_servicio = (t_fin_serv - t_ini_serv).total_seconds() / 3600 if not p3_inicio_serv.empty and not p4_fin_serv.empty else 0
-        horas_operativas = horas_totales - horas_servicio
-        if horas_operativas < 0: horas_operativas = 0
-        
+        gps = "N/A"
+        for _, row in group.iterrows():
+            if "gps" in row and row["gps"] != "No capturado":
+                gps = row["gps"]
+                break
+
         ciclos.append({
-            "Fecha": p2_inicio_op.iloc[0]['fecha_envio'],
-            "Conductor": conductor,
-            "Cédula": documento,
-            "Placa": placa,
-            "Cliente": cliente,
-            "Remesa": remesa,
-            "Origen": origen,
-            "Destino": destino,
-            "KM_Inicial_Op": km_ini_op,
-            "KM_Final_Op": km_fin_op,
-            "KM_Totales": km_totales,
-            "KM_Servicio": km_servicio,
-            "KM_Operativos": km_operativos,
-            "Horas_Totales": round(horas_totales, 2),
-            "Horas_Servicio": round(horas_servicio, 2),
-            "Horas_Operativas": round(horas_operativas, 2)
+            "Fecha": p2.iloc[0]['fecha_envio'],
+            "Conductor": p2.iloc[0]['conductor'],
+            "Cédula": p2.iloc[0]['documento'],
+            "Placa": p2.iloc[0]['placa'],
+            "Cliente": p2.iloc[0].get('cliente', 'RCN'),
+            "Remesa/Servicio": p2.iloc[0].get('n_remesa', p2.iloc[0].get('num_servicio', 'N/A')),
+            "Origen": p2.iloc[0].get('origen', 'N/A'),
+            "Destino": p2.iloc[0].get('destino', 'N/A'),
+            "KM_Totales": km_fin - km_ini,
+            "KM_Servicio": km_fin_serv - km_ini_serv,
+            "KM_Operativos": (km_fin - km_ini) - (km_fin_serv - km_ini_serv),
+            "Horas_Totales": round((t_fin - t_ini).total_seconds() / 3600, 2),
+            "Horas_Servicio": round((t_fin_serv - t_ini_serv).total_seconds() / 3600, 2) if not p3.empty and not p4.empty else 0,
+            "Horas_Operativas": round(((t_fin - t_ini).total_seconds() - (t_fin_serv - t_ini_serv).total_seconds()) / 3600, 2) if not p3.empty and not p4.empty else round((t_fin - t_ini).total_seconds() / 3600, 2),
+            "Link_Mapa": f"https://www.google.com/maps?q={gps}" if gps != "N/A" else "Sin GPS"
         })
         
     return pd.DataFrame(ciclos)
@@ -186,7 +185,6 @@ nombres_conductores = [c["nombre"] for c in lista_conductores] if lista_conducto
 lista_clientes = obtener_lista_config("config/clientes.json") or ["Error: Falta config/clientes.json"]
 lista_placas = obtener_lista_config("config/placas.json") or []
 
-# --- MENÚ LATERAL ---
 with st.sidebar:
     st.header("⚙️ Menú")
     password = st.text_input("Contraseña de Administrador", type="password")
@@ -204,56 +202,40 @@ with st.sidebar:
 # ==========================================
 if es_admin:
     st.title("📊 Panel de Analítica de Transporte")
-    
-    tab_dashboard, tab_config = st.tabs(["📈 Análisis Operativo", "⚙️ Administrar Bases de Datos"])
+    tab_dashboard, tab_config = st.tabs(["📈 Análisis Operativo", "⚙️ Bases de Datos"])
     
     with tab_dashboard:
         try:
-            with st.spinner("Calculando métricas de transporte..."):
+            with st.spinner("Calculando..."):
                 df_raw = obtener_todos_los_datos()
-                
             if df_raw.empty:
                 st.info("No hay registros aún.")
             else:
                 df_ciclos = calcular_metricas_transporte(df_raw)
-                
                 if df_ciclos.empty:
-                    st.warning("Hay registros sueltos, pero no hay ciclos completos (Falta inicio o cierre operativo).")
+                    st.warning("No hay ciclos completos (faltan inicios o cierres).")
                 else:
-                    # MÉTRICAS GLOBALES
-                    st.subheader("Totales de la Flota")
                     c1, c2, c3, c4 = st.columns(4)
-                    c1.metric("KM Totales Recorridos", f"{df_ciclos['KM_Totales'].sum():,.1f} km")
-                    c2.metric("KM Facturables (Servicio)", f"{df_ciclos['KM_Servicio'].sum():,.1f} km", delta="Carga", delta_color="normal")
-                    c3.metric("KM en Vacío (Operativo)", f"{df_ciclos['KM_Operativos'].sum():,.1f} km", delta="Sin carga", delta_color="inverse")
-                    c4.metric("Horas Totales Operación", f"{df_ciclos['Horas_Totales'].sum():,.1f} h")
+                    c1.metric("KM Totales", f"{df_ciclos['KM_Totales'].sum():,.1f} km")
+                    c2.metric("KM Servicio", f"{df_ciclos['KM_Servicio'].sum():,.1f} km")
+                    c3.metric("KM Operativos", f"{df_ciclos['KM_Operativos'].sum():,.1f} km")
+                    c4.metric("Horas Totales", f"{df_ciclos['Horas_Totales'].sum():,.1f} h")
                     
                     st.markdown("---")
+                    st.dataframe(df_ciclos, use_container_width=True, column_config={
+                        "Link_Mapa": st.column_config.LinkColumn("Ubicación GPS")
+                    })
                     
-                    # TABLA DETALLADA
-                    st.subheader("Detalle de Servicios")
-                    st.dataframe(df_ciclos, use_container_width=True)
-                    
-                    # EXPORTAR
                     buffer = io.BytesIO()
                     with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
-                        df_ciclos.to_excel(writer, index=False, sheet_name='Analisis_Transporte')
-                        df_raw.to_excel(writer, index=False, sheet_name='Datos_Crudos')
-                    
-                    st.download_button(
-                        "📥 Descargar Reporte Analítico (Excel)", 
-                        buffer.getvalue(), 
-                        f"Analisis_Transporte_{date.today()}.xlsx", 
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", 
-                        type="primary"
-                    )
+                        df_ciclos.to_excel(writer, index=False, sheet_name='Analisis')
+                        df_raw.to_excel(writer, index=False, sheet_name='Crudos')
+                    st.download_button("📥 Descargar Excel", buffer.getvalue(), f"Reporte_{date.today()}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", type="primary")
         except Exception as e:
             st.error(f"🚨 Error: {str(e)}")
 
-    # CONFIGURACIÓN CRUD (Se mantiene igual que antes)
     with tab_config:
-        # (Aquí va el código de configuración de conductores, clientes y placas que ya teníamos)
-        st.write("Usa las pestañas para agregar datos.")
+        st.subheader("Administrar Bases de Datos")
         t1, t2, t3 = st.tabs(["Conductores", "Clientes", "Placas"])
         with t1:
             with st.form("f_c"):
@@ -278,10 +260,12 @@ if es_admin:
 # VISTA 2: MODO CONDUCTOR (Formularios)
 # ==========================================
 else:
+    coords_gps = obtener_gps()
+
     def selector_conductor(key_prefix):
         nombre_sel = st.selectbox("Nombre del Conductor *", nombres_conductores, key=f"{key_prefix}_cond")
         documento = next((c["documento"] for c in lista_conductores if c["nombre"] == nombre_sel), "")
-        if documento: st.text_input("Documento de Identidad", value=documento, disabled=True, key=f"{key_prefix}_doc")
+        if documento: st.text_input("Documento", value=documento, disabled=True, key=f"{key_prefix}_doc")
         return nombre_sel, documento
 
     def selector_placa(key_prefix):
@@ -302,16 +286,76 @@ else:
 
     def procesar_envio(tipo, datos, archivos, nombre_carpeta=None):
         try:
+            datos["gps"] = coords_gps
             with st.spinner("Guardando..."):
                 guardar_envio(tipo, datos, archivos, nombre_carpeta)
             st.success("✅ Guardado correctamente.")
         except Exception as e:
             st.error(f"❌ Error: {e}")
 
-    # FORMULARIO MULTI-CLIENTE CON ORIGEN Y DESTINO
-    if st.session_state.get("rol") == "multi":
-        st.title("🚗 Bitácora de Servicio")
-        tabs = st.tabs(["1. Datos Generales", "2. Inicio Operativo", "3. Inicio Servicio", "4. Fin Servicio", "5. Cierre Operativo"])
+    # --- FORMULARIO RCN ---
+    if st.session_state.get("rol") == "rcn":
+        st.title("🚗 Bitácora RCN")
+        st.caption(f"Ubicación actual: {coords_gps}")
+        tabs_rcn = st.tabs(["1. Inicio RCN", "2. Fin RCN"])
+        
+        with tabs_rcn[0]:
+            st.subheader("Datos de Salida")
+            conductor, documento = selector_conductor("rcn")
+            placa = selector_placa("rcn")
+            ceco = st.text_input("CeCo *")
+            num_servicio = st.text_input("N° de Servicio *")
+            proyecto = st.text_input("Nombre del Proyecto *")
+            
+            col_o, col_d = st.columns(2)
+            origen = col_o.text_input("Origen *").upper()
+            destino = col_d.text_input("Destino *").upper()
+            
+            tipo_servicio = st.selectbox("Tipo de Servicio", ["URBANO", "PERIFERIA", "AMBOS"])
+            col1, col2 = st.columns(2)
+            hora_inicio = col1.time_input("Hora de Inicio")
+            hora_fin = col2.time_input("Hora Fin")
+            
+            adicional = st.radio("¿Servicio Adicional?", ["NO", "SI"])
+            if adicional == "SI":
+                col3, col4 = st.columns(2)
+                hora_add_inicio = col3.time_input("Hora Inicio Adicional")
+                hora_add_fin = col4.time_input("Hora Fin Adicional")
+            else:
+                hora_add_inicio, hora_add_fin = None, None
+                
+            km_inicio = st.number_input("Kilometraje Inicial *", min_value=0.0, step=1.0, key="rcn_km_ini")
+            foto = st.camera_input("Fotografía de la Planilla *")
+            
+            if st.button("Enviar Registro RCN"):
+                if not foto or not origen or not destino: st.error("Faltan campos.")
+                else:
+                    datos = {
+                        "conductor": conductor, "documento": documento, "placa": placa, "ceco": ceco,
+                        "num_servicio": num_servicio, "proyecto": proyecto, "origen": origen, "destino": destino,
+                        "tipo_servicio": tipo_servicio, "hora_inicio": str(hora_inicio), "hora_fin": str(hora_fin),
+                        "servicio_adicional": adicional, "kilometraje": km_inicio,
+                        "fecha_envio": str(date.today()), "hora_envio": datetime.now().strftime("%H:%M:%S")
+                    }
+                    procesar_envio("inicio_operativo", datos, [preparar_archivo(foto)], nombre_carpeta=f"RCN_{num_servicio}")
+                    
+        with tabs_rcn[1]:
+            st.subheader("Datos de Cierre")
+            km_fin = st.number_input("Kilometraje Final *", min_value=0.0, step=1.0, key="rcn_km_fin")
+            foto_fin = st.camera_input("Fotografía Odómetro Final *")
+            obs = st.text_area("Observaciones Finales")
+            
+            if st.button("Cerrar Jornada RCN"):
+                if not foto_fin: st.error("Falta la foto final.")
+                else:
+                    datos = {"conductor": conductor, "documento": documento, "placa": placa, "kilometraje": km_fin, "sugerencias": obs, "fecha_envio": str(date.today()), "hora_envio": datetime.now().strftime("%H:%M:%S")}
+                    procesar_envio("cierre_jornada", datos, [preparar_archivo(foto_fin)], nombre_carpeta=f"RCN_{num_servicio}")
+
+    # --- FORMULARIO MULTI-CLIENTE ---
+    elif st.session_state.get("rol") == "multi":
+        st.title("🚗 Bitácora Multi-Cliente")
+        st.caption(f"Ubicación actual: {coords_gps}")
+        tabs = st.tabs(["1. Datos", "2. Inicio Operativo", "3. Inicio Servicio", "4. Fin Servicio", "5. Cierre"])
         
         if "remesa_actual" not in st.session_state: st.session_state.remesa_actual = ""
 
@@ -324,14 +368,13 @@ else:
             orden = st.text_input("N° Orden *", key="m1_orden")
             viaje = st.text_input("N° Viaje", key="m1_viaje")
             
-            # NUEVOS CAMPOS
             col_o, col_d = st.columns(2)
-            origen = col_o.text_input("Origen (Ciudad/Punto) *", key="m1_origen").upper()
-            destino = col_d.text_input("Destino (Ciudad/Punto) *", key="m1_destino").upper()
+            origen = col_o.text_input("Origen *").upper()
+            destino = col_d.text_input("Destino *").upper()
             
             if st.button("Guardar Datos y Continuar"):
                 st.session_state.remesa_actual = remesa
-                st.success("Datos guardados. Puede pasar a la pestaña 2.")
+                st.success("Datos guardados.")
 
         with tabs[1]:
             st.subheader("2. Inicio Operativo (Salida de Base)")
@@ -345,7 +388,7 @@ else:
                     procesar_envio("inicio_operativo", datos, [preparar_archivo(foto)], nombre_carpeta=f"REMESA_{remesa}")
 
         with tabs[2]:
-            st.subheader("3. Inicio del Servicio (Llegada al Cliente)")
+            st.subheader("3. Inicio del Servicio")
             km3 = st.number_input("Kilometraje *", min_value=0.0, step=1.0, key="m3_km")
             foto3 = st.camera_input("Foto Odómetro *", key="m3_foto")
             if st.button("Iniciar Servicio"):
@@ -355,7 +398,7 @@ else:
                     procesar_envio("inicio_servicio", datos, [preparar_archivo(foto3)], nombre_carpeta=f"REMESA_{remesa}")
 
         with tabs[3]:
-            st.subheader("4. Finalización del Servicio (Entrega)")
+            st.subheader("4. Finalización del Servicio")
             km4 = st.number_input("Kilometraje *", min_value=0.0, step=1.0, key="m4_km")
             foto_odo = st.camera_input("Foto Odómetro *", key="m4_foto")
             pdf = st.file_uploader("Planilla PDF *", type=["pdf"], key="m4_pdf")
@@ -366,7 +409,7 @@ else:
                     procesar_envio("fin_servicio", datos, [preparar_archivo(foto_odo), preparar_archivo(pdf)], nombre_carpeta=f"REMESA_{remesa}_{cliente}")
 
         with tabs[4]:
-            st.subheader("5. Cierre Operativo (Llegada a Base)")
+            st.subheader("5. Cierre Operativo")
             km5 = st.number_input("Kilometraje Final *", min_value=0.0, step=1.0, key="m5_km")
             foto5 = st.camera_input("Foto Odómetro *", key="m5_foto")
             obs = st.text_area("Observaciones Finales", key="m5_obs")
@@ -376,7 +419,5 @@ else:
                     datos = {"conductor": conductor, "documento": documento, "placa": placa, "cliente": cliente, "n_remesa": remesa, "origen": origen, "destino": destino, "kilometraje": km5, "sugerencias": obs, "fecha_envio": str(date.today()), "hora_envio": datetime.now().strftime("%H:%M:%S")}
                     procesar_envio("cierre_jornada", datos, [preparar_archivo(foto5)], nombre_carpeta=f"REMESA_{remesa}")
                     
-    elif st.session_state.get("rol") == "rcn":
-        st.info("El formulario RCN se mantiene igual, puedes usar el código anterior o pedirme que lo integre con Origen/Destino también.")
     else:
-        st.info("👈 Seleccione su coordinador en el menú de la izquierda.")
+        st.info("👈 Por favor, seleccione su coordinador en el menú de la izquierda.")
