@@ -1,0 +1,21 @@
+{
+  "conductor": "DAVID",
+  "documento": "1015454482",
+  "placa": "RAYO123",
+  "n_remesa": "2357",
+  "n_orden": "3567",
+  "n_asignado": "5678",
+  "n_viaje": "13456",
+  "ceco": "245678",
+  "cliente": "ENERGIKA SOLUTIONS S.A.S. E.S.P.",
+  "kilometraje": 0.01,
+  "gps": "No capturado",
+  "hora_envio": "23:45:45",
+  "fecha_envio": "2026-12-06",
+  "_tipo": "MULTICLIENTE",
+  "_subcarpeta": "REMESA_2357",
+  "_enviado_en": "2026-12-07T04:45:47",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/MULTICLIENTE/REMESA_2357/20261207_044546_DAVID_1.jpg"
+  ]
+}
