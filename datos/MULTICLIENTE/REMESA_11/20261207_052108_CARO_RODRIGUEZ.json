@@ -1,0 +1,21 @@
+{
+  "conductor": "CARO RODRIGUEZ",
+  "documento": "1026296507",
+  "placa": "BBC123",
+  "n_remesa": "11",
+  "n_orden": "11",
+  "n_asignado": "11",
+  "n_viaje": "11",
+  "ceco": "11",
+  "cliente": "VIGIA SERVICIO ESPECIAL",
+  "kilometraje": 0.11,
+  "gps": "No capturado",
+  "hora_envio": "00:21:08",
+  "fecha_envio": "2026-12-07",
+  "_tipo": "MULTICLIENTE",
+  "_subcarpeta": "REMESA_11",
+  "_enviado_en": "2026-12-07T05:21:10",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/MULTICLIENTE/REMESA_11/20261207_052108_CARO_RODRIGUEZ_1.jpg"
+  ]
+}
