@@ -1,0 +1,18 @@
+{
+  "conductor": "CARO RODRIGUEZ",
+  "documento": "1026296507",
+  "placa": "RAYO123",
+  "n_remesa": "Sev54888",
+  "kilometraje": 23658.0,
+  "cliente": "RCN",
+  "gps": "No capturado",
+  "hora_envio": "20:45:22",
+  "fecha_envio": "2026-12-06",
+  "_tipo": "MULTICLIENTE",
+  "_subcarpeta": "REMESA_Sev54888",
+  "_enviado_en": "2026-12-07T01:45:27",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/MULTICLIENTE/REMESA_Sev54888/20261207_014522_CARO_RODRIGUEZ_1.jpg",
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/MULTICLIENTE/REMESA_Sev54888/20261207_014522_CARO_RODRIGUEZ_2.pdf"
+  ]
+}
