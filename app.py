@@ -88,25 +88,6 @@ def guardar_envio_github(tipo_servicio, datos, archivos, subcarpeta):
         raise Exception(f"Error guardando JSON: {e}")
 
 # ==========================================
-# FUNCIÓN PARA TRADUCIR LA CÁMARA
-# ==========================================
-def traducir_camara():
-    # Script para buscar los botones de la cámara y cambiarlos a español
-    js_code = """
-    <script>
-    const observer = new MutationObserver((mutations) => {
-        const buttons = window.parent.document.querySelectorAll('button');
-        buttons.forEach(btn => {
-            if (btn.innerText.includes('Take Photo')) btn.innerText = '📸 Tomar Foto';
-            if (btn.innerText.includes('Clear Photo')) btn.innerText = '🗑️ Borrar Foto';
-        });
-    });
-    observer.observe(window.parent.document.body, { childList: true, subtree: true });
-    </script>
-    """
-    components.html(js_code, height=0, width=0)
-
-# ==========================================
 # GPS Y RELOJ
 # ==========================================
 def obtener_datos_tiempo_real():
@@ -156,9 +137,6 @@ st.markdown("""
     .stTextInput input, .stNumberInput input, .stSelectbox div[data-baseweb="select"] { border-radius: 8px !important; border: 1px solid #cbd5e0; }
     </style>
 """, unsafe_allow_html=True)
-
-# Llamamos a la función para traducir la cámara
-traducir_camara()
 
 try:
     st.image("logo.png", width=200)
@@ -396,22 +374,32 @@ else:
                     col_o, col_d = st.columns(2)
                     origen = col_o.text_input("Origen *").upper()
                     destino = col_d.text_input("Destino *").upper()
-                    tipo_servicio = st.selectbox("Tipo de Servicio", ["URBANO", "PERIFERIA", "AMBOS"])
+                    
+                    # CAMBIO 1: Quitar "AMBOS" y agregar kilómetros
+                    tipo_servicio = st.selectbox("Tipo de Servicio", ["URBANO", "PERIFERIA"])
+                    if tipo_servicio in ["URBANO", "PERIFERIA"]:
+                        col_km_ini, col_km_fin = st.columns(2)
+                        km_tipo_inicio = col_km_ini.number_input("Kilometraje Inicial (Servicio) *", min_value=0.0, step=1.0)
+                        km_tipo_fin = col_km_fin.number_input("Kilometraje Final (Servicio) *", min_value=0.0, step=1.0)
                     
                     st.markdown("---")
                     st.markdown("#### Servicios Adicionales")
                     adicional = st.radio("¿Realizó Servicios Adicionales?", ["NO", "SI"], horizontal=True)
+                    
+                    # CAMBIO 2: Si es "SI", pedir kilometraje
                     if adicional == "SI":
                         col_ha, col_hb = st.columns(2)
                         hora_add_inicio = col_ha.time_input("Hora Inicio Adicional")
                         hora_add_fin = col_hb.time_input("Hora Fin Adicional")
-                        km_adicionales = st.number_input("Kilometraje Adicional *", min_value=0.0, step=1.0)
+                        col_add_km_ini, col_add_km_fin = st.columns(2)
+                        km_add_inicio = col_add_km_ini.number_input("Kilometraje Inicial (Adicional) *", min_value=0.0, step=1.0)
+                        km_add_fin = col_add_km_fin.number_input("Kilometraje Final (Adicional) *", min_value=0.0, step=1.0)
                     else:
-                        hora_add_inicio, hora_add_fin, km_adicionales = None, None, 0.0
+                        hora_add_inicio, hora_add_fin, km_add_inicio, km_add_fin = None, None, 0.0, 0.0
                     
                     st.markdown("---")
                     st.markdown("#### Odómetro y Soportes")
-                    km_inicio = st.number_input("Kilometraje Inicial *", min_value=0.0, step=1.0)
+                    # CAMBIO 3: Quitar Kilometraje Inicial de aquí
                     foto = st.camera_input("Fotografía Planilla *")
                     
                     if st.form_submit_button("Registrar Salida"):
@@ -421,9 +409,10 @@ else:
                                 "conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, 
                                 "num_remesa": num_remesa, "num_servicio": num_servicio, "ceco": ceco, "proyecto": proyecto, 
                                 "origen": origen, "destino": destino, "tipo_servicio": tipo_servicio,
+                                "km_tipo_inicio": km_tipo_inicio, "km_tipo_fin": km_tipo_fin,
                                 "servicio_adicional": adicional, "hora_add_inicio": str(hora_add_inicio), 
-                                "hora_add_fin": str(hora_add_fin), "km_adicionales": km_adicionales,
-                                "kilometraje": km_inicio
+                                "hora_add_fin": str(hora_add_fin), 
+                                "km_add_inicio": km_add_inicio, "km_add_fin": km_add_fin
                             }
                             carpeta = f"REMESA_{num_remesa}" if num_remesa else f"SERVICIO_{num_servicio}"
                             procesar_envio("RCN", datos, [preparar_archivo(foto)], carpeta)
