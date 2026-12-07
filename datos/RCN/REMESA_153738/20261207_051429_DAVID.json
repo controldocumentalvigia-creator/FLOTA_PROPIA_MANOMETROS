@@ -1,0 +1,28 @@
+{
+  "conductor": "DAVID",
+  "documento": "1015454482",
+  "placa": "BBC123",
+  "num_remesa": "153738",
+  "num_servicio": "42627272",
+  "ceco": "527282829",
+  "proyecto": "Vsjsushsn",
+  "origen": "BOGOTÁ ",
+  "destino": "CALI ",
+  "tipo_servicio": "URBANO",
+  "km_tipo_inicio": 1.0,
+  "km_tipo_fin": 3.0,
+  "servicio_adicional": "SI",
+  "hora_add_inicio": "05:14:00",
+  "hora_add_fin": "06:14:00",
+  "km_add_inicio": 2.0,
+  "km_add_fin": 8.0,
+  "gps": "No capturado",
+  "hora_envio": "00:14:29",
+  "fecha_envio": "2026-12-07",
+  "_tipo": "RCN",
+  "_subcarpeta": "REMESA_153738",
+  "_enviado_en": "2026-12-07T05:14:31",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/RCN/REMESA_153738/20261207_051429_DAVID_1.jpg"
+  ]
+}
