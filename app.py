@@ -42,12 +42,19 @@ def guardar_config(ruta_archivo, datos):
         repo.create_file(path=ruta_archivo, message="Crear", content=json.dumps(datos, ensure_ascii=False, indent=2), branch="main")
     st.cache_data.clear()
 
-def guardar_archivo_github(ruta, file_bytes):
+def obtener_datos_github():
     repo = _repo()
+    registros = []
     try:
-        repo.create_file(path=ruta, message=f"Subir {ruta}", content=file_bytes, branch="main")
-    except Exception as e:
-        st.error(f"Error al subir {ruta}: {e}")
+        carpetas = repo.get_contents("datos")
+        for carpeta in carpetas:
+            if carpeta.type == "dir":
+                for archivo in repo.get_contents(carpeta.path):
+                    if archivo.name.endswith(".json"):
+                        registros.append(json.loads(archivo.decoded_content.decode("utf-8")))
+    except Exception:
+        pass
+    return pd.DataFrame(registros)
 
 def guardar_envio_github(tipo_servicio, datos, archivos, subcarpeta):
     repo = _repo()
@@ -194,16 +201,61 @@ if st.session_state.es_admin:
     tab_analisis, tab_descargas, tab_listas = st.tabs(["📈 Análisis y Fatiga", "📥 Descargar Soportes", "⚙️ Administrar Listas"])
     
     with tab_analisis:
-        st.info("Métricas de ejemplo.")
-        df_demo = pd.DataFrame({
-            "Conductor": ["JORGE CORTES", "BRAYAN ROMERO"],
-            "KM_Totales": [150.0, 200.5],
-            "Horas_Jornada": [10.5, 13.0],
-            "Alerta_Fatiga": ["OK", "⚠️ EXCEDE 12 HORAS"]
-        })
-        def resaltar_fatiga(val):
-            return 'background-color: #fee2e2; color: #991b1b; font-weight: bold;' if val == "⚠️ EXCEDE 12 HORAS" else ''
-        st.dataframe(df_demo.style.map(resaltar_fatiga, subset=['Alerta_Fatiga']), use_container_width=True)
+        st.info("Métricas calculadas a partir de los registros reales en GitHub.")
+        df_raw = obtener_datos_github()
+        
+        if df_raw.empty:
+            st.warning("Aún no hay registros para mostrar.")
+        else:
+            # Lógica para agrupar por remesa o servicio
+            df_raw['datetime'] = pd.to_datetime(df_raw['fecha_envio'] + ' ' + df_raw['hora_envio'])
+            df_raw['kilometraje'] = pd.to_numeric(df_raw['kilometraje'], errors='coerce')
+            
+            # Creamos un ID de ciclo basado en el número de remesa o servicio
+            df_raw['id_ciclo'] = df_raw['documento'] + "_" + df_raw.get('n_remesa', df_raw.get('num_servicio', 'SIN_ID')).astype(str)
+            
+            ciclos = []
+            for id_ciclo, group in df_raw.groupby('id_ciclo'):
+                group = group.sort_values('datetime')
+                
+                # Buscamos los hitos del viaje
+                p2 = group[group['_tipo'] == 'inicio_operativo'] # O el primer paso
+                p5 = group[group['_tipo'] == 'cierre_jornada'] # O el último paso
+                
+                # Si no encontramos inicio/fin, saltamos
+                if p2.empty or p5.empty: continue
+                    
+                km_ini = p2.iloc[0]['kilometraje']
+                km_fin = p5.iloc[0]['kilometraje']
+                t_ini = p2.iloc[0]['datetime']
+                t_fin = p5.iloc[0]['datetime']
+                
+                horas_jornada = (t_fin - t_ini).total_seconds() / 3600
+                
+                # Buscamos el GPS del primer registro del ciclo
+                gps = p2.iloc[0].get('gps', 'No capturado')
+
+                ciclos.append({
+                    "Conductor": p2.iloc[0]['conductor'],
+                    "Remesa/Servicio": id_ciclo.split('_', 1)[1] if '_' in id_ciclo else id_ciclo,
+                    "KM_Totales": round(km_fin - km_ini, 2),
+                    "Horas_Jornada": round(horas_jornada, 2),
+                    "Alerta_Fatiga": "⚠️ EXCEDE 12 HORAS" if horas_jornada > 12 else "OK",
+                    "GPS (Lat,Lon)": gps
+                })
+            
+            if not ciclos:
+                st.warning("No se encontraron ciclos completos (Inicio y Fin registrados).")
+            else:
+                df_ciclos = pd.DataFrame(ciclos)
+                
+                def resaltar_fatiga(val):
+                    return 'background-color: #fee2e2; color: #991b1b; font-weight: bold;' if val == "⚠️ EXCEDE 12 HORAS" else ''
+                
+                st.dataframe(
+                    df_ciclos.style.map(resaltar_fatiga, subset=['Alerta_Fatiga']), 
+                    use_container_width=True
+                )
 
     with tab_descargas:
         st.subheader("Descargar Soportes por Remesa")
@@ -378,12 +430,20 @@ else:
                     km_fin = st.number_input("Kilometraje Final *", min_value=0.0, step=1.0)
                     foto_fin = st.camera_input("Fotografía Odómetro Final *")
                     
+                    # NUEVO: Permitir subir planilla extra (PDF o Imagen)
+                    st.markdown("**Adjuntar Planilla (PDF o Imagen)**")
+                    archivo_planilla = st.file_uploader("Sube la planilla (opcional)", type=["pdf", "jpg", "jpeg", "png"])
+                    
                     if st.form_submit_button("Cerrar Jornada"):
-                        if not foto_fin: st.error("La fotografía es obligatoria.")
+                        if not foto_fin: st.error("La fotografía del odómetro es obligatoria.")
                         else:
                             datos = {"conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, "kilometraje": km_fin, "sugerencias": obs}
+                            archivos = [preparar_archivo(foto_fin)]
+                            if archivo_planilla:
+                                archivos.append(preparar_archivo(archivo_planilla))
+                            
                             carpeta = f"REMESA_{num_remesa}" if num_remesa else f"SERVICIO_{num_servicio}"
-                            procesar_envio("RCN", datos, [preparar_archivo(foto_fin)], carpeta)
+                            procesar_envio("RCN", datos, archivos, carpeta)
 
         # --- FORMULARIO MULTI-CLIENTE ---
         elif st.session_state.rol == "multi":
@@ -427,7 +487,11 @@ else:
                 with st.form("form_multi_4"):
                     km4 = st.number_input("Kilometraje Fin *", min_value=0.0)
                     foto_odo = st.camera_input("Foto Odómetro *", key="cam_m4")
-                    pdf = st.file_uploader("Planilla PDF *", type=["pdf"], key="m4_pdf")
+                    
+                    # NUEVO: Permitir foto o cargar archivos
+                    st.markdown("**Adjuntar Planilla (PDF o Imagen)**")
+                    pdf = st.file_uploader("Sube la planilla (PDF o Imagen) *", type=["pdf", "jpg", "jpeg", "png"], key="m4_pdf")
+                    
                     if st.form_submit_button("Finalizar Servicio"):
                         if not foto_odo or not pdf: st.error("Todos los archivos son obligatorios.")
                         else:
@@ -443,3 +507,8 @@ else:
                         else:
                             datos = {"conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, "n_remesa": st.session_state.remesa_actual, "kilometraje": km5, "cliente": cliente}
                             procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto5)], f"REMESA_{st.session_state.remesa_actual}")
+                
+                # NUEVO: Botón para cerrar sesión
+                st.markdown("---")
+                if st.button("🔒 Cerrar Sesión y Nuevo Registro"):
+                    cerrar_sesion()
