@@ -88,6 +88,25 @@ def guardar_envio_github(tipo_servicio, datos, archivos, subcarpeta):
         raise Exception(f"Error guardando JSON: {e}")
 
 # ==========================================
+# FUNCIÓN PARA TRADUCIR LA CÁMARA
+# ==========================================
+def traducir_camara():
+    # Script para buscar los botones de la cámara y cambiarlos a español
+    js_code = """
+    <script>
+    const observer = new MutationObserver((mutations) => {
+        const buttons = window.parent.document.querySelectorAll('button');
+        buttons.forEach(btn => {
+            if (btn.innerText.includes('Take Photo')) btn.innerText = '📸 Tomar Foto';
+            if (btn.innerText.includes('Clear Photo')) btn.innerText = '🗑️ Borrar Foto';
+        });
+    });
+    observer.observe(window.parent.document.body, { childList: true, subtree: true });
+    </script>
+    """
+    components.html(js_code, height=0, width=0)
+
+# ==========================================
 # GPS Y RELOJ
 # ==========================================
 def obtener_datos_tiempo_real():
@@ -137,6 +156,9 @@ st.markdown("""
     .stTextInput input, .stNumberInput input, .stSelectbox div[data-baseweb="select"] { border-radius: 8px !important; border: 1px solid #cbd5e0; }
     </style>
 """, unsafe_allow_html=True)
+
+# Llamamos a la función para traducir la cámara
+traducir_camara()
 
 try:
     st.image("logo.png", width=200)
@@ -198,7 +220,6 @@ if not st.session_state.get("doc_actual"):
             st.markdown("### 📊 Panel de Control")
             tab_analisis, tab_descargas, tab_listas = st.tabs(["📈 Análisis y Fatiga", "📥 Descargar Soportes", "⚙️ Administrar Listas"])
             
-            # ANÁLISIS
             with tab_analisis:
                 st.info("Métricas calculadas a partir de los registros reales en GitHub.")
                 df_raw = obtener_datos_github()
@@ -243,7 +264,6 @@ if not st.session_state.get("doc_actual"):
                             return 'background-color: #fee2e2; color: #991b1b; font-weight: bold;' if val == "⚠️ EXCEDE 12 HORAS" else ''
                         st.dataframe(df_ciclos.style.map(resaltar_fatiga, subset=['Alerta_Fatiga']), use_container_width=True)
 
-            # DESCARGAS
             with tab_descargas:
                 st.subheader("Descargar Soportes por Remesa")
                 try:
@@ -299,7 +319,6 @@ if not st.session_state.get("doc_actual"):
                 except Exception as e:
                     st.error(f"Error al listar carpetas: {e}")
 
-            # LISTAS
             with tab_listas:
                 st.subheader("Agregar Nuevos Registros")
                 t1, t2, t3 = st.tabs(["Conductores", "Placas", "Clientes"])
@@ -393,7 +412,7 @@ else:
                     st.markdown("---")
                     st.markdown("#### Odómetro y Soportes")
                     km_inicio = st.number_input("Kilometraje Inicial *", min_value=0.0, step=1.0)
-                    foto = st.camera_input("Fotografía Planilla (Cámara Trasera) *")
+                    foto = st.camera_input("Fotografía Planilla *")
                     
                     if st.form_submit_button("Registrar Salida"):
                         if not foto: st.error("La fotografía es obligatoria.")
@@ -460,7 +479,7 @@ else:
                     
                     if st.form_submit_button("Guardar Datos"):
                         st.session_state.remesa_actual = num_remesa
-                        st.success("Datos guardados. Puede continuar con el Paso 2.")
+                        st.success("✅ Datos guardados. Por favor, diríjase a la pestaña **2. Inicio Operativo**.")
             
             with tabs[1]:
                 with st.form("form_multi_2"):
@@ -476,6 +495,7 @@ else:
                                 "ceco": ceco, "cliente": cliente, "kilometraje": km
                             }
                             procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto)], f"REMESA_{st.session_state.remesa_actual}")
+                            st.success("✅ Datos guardados. Por favor, diríjase a la pestaña **3. Inicio Servicio**.")
 
             with tabs[2]:
                 with st.form("form_multi_3"):
@@ -491,6 +511,7 @@ else:
                                 "ceco": ceco, "cliente": cliente, "kilometraje": km3
                             }
                             procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto3)], f"REMESA_{st.session_state.remesa_actual}")
+                            st.success("✅ Datos guardados. Por favor, diríjase a la pestaña **4. Fin Servicio**.")
 
             with tabs[3]:
                 with st.form("form_multi_4"):
@@ -510,6 +531,7 @@ else:
                                 "ceco": ceco, "cliente": cliente, "kilometraje": km4
                             }
                             procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto_odo), preparar_archivo(pdf)], f"REMESA_{st.session_state.remesa_actual}")
+                            st.success("✅ Datos guardados. Por favor, diríjase a la pestaña **5. Cierre**.")
 
             with tabs[4]:
                 with st.form("form_multi_5"):
@@ -525,6 +547,7 @@ else:
                                 "ceco": ceco, "cliente": cliente, "kilometraje": km5
                             }
                             procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto5)], f"REMESA_{st.session_state.remesa_actual}")
+                            st.success("✅ Jornada cerrada con éxito.")
                 
                 st.markdown("---")
                 if st.button("🔒 Finalizar y Siguiente Registro", type="primary"):
