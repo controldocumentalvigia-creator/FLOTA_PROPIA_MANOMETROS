@@ -42,7 +42,7 @@ def guardar_config(ruta_archivo, datos):
         repo.create_file(path=ruta_archivo, message="Crear", content=json.dumps(datos, ensure_ascii=False, indent=2), branch="main")
     st.cache_data.clear()
 
-def obtener_datos_github():
+def obtener_todos_los_datos():
     repo = _repo()
     registros = []
     try:
@@ -51,7 +51,8 @@ def obtener_datos_github():
             if carpeta.type == "dir":
                 for archivo in repo.get_contents(carpeta.path):
                     if archivo.name.endswith(".json"):
-                        registros.append(json.loads(archivo.decoded_content.decode("utf-8")))
+                        data = json.loads(archivo.decoded_content.decode("utf-8"))
+                        registros.append(data)
     except Exception:
         pass
     return pd.DataFrame(registros)
@@ -98,7 +99,11 @@ def obtener_datos_tiempo_real():
                 (position) => {
                     const coords = position.coords.latitude + "," + position.coords.longitude;
                     window.parent.location.href = window.parent.location.href.split('?')[0] + "?gps=" + coords;
-                }
+                },
+                (error) => {
+                    console.error("Error GPS: " + error.message);
+                },
+                { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
             );
         }
         </script>
@@ -204,57 +209,27 @@ if not st.session_state.get("doc_actual"):
             tab_analisis, tab_descargas, tab_listas = st.tabs(["📈 Análisis y Fatiga", "📥 Descargar Soportes", "⚙️ Administrar Listas"])
             
             with tab_analisis:
-                st.info("Métricas calculadas a partir de los registros reales en GitHub.")
-                df_raw = obtener_datos_github()
+                st.info("Registros individuales obtenidos de GitHub.")
+                df_raw = obtener_todos_los_datos()
                 
                 if df_raw.empty:
                     st.warning("Aún no hay registros para mostrar.")
                 else:
-                    df_raw['datetime'] = pd.to_datetime(df_raw['fecha_envio'] + ' ' + df_raw['hora_envio'])
-                    df_raw['kilometraje'] = pd.to_numeric(df_raw['kilometraje'], errors='coerce')
-                    df_raw['id_ciclo'] = df_raw['documento'] + "_" + df_raw.get('n_remesa', df_raw.get('num_servicio', 'SIN_ID')).astype(str)
+                    # Mostramos una tabla simplificada para que se vean TODOS los envíos
+                    columnas_mostrar = ['conductor', 'n_remesa', 'num_servicio', 'hora_envio', 'gps']
+                    columnas_existentes = [c for c in columnas_mostrar if c in df_raw.columns]
                     
-                    ciclos = []
-                    for id_ciclo, group in df_raw.groupby('id_ciclo'):
-                        group = group.sort_values('datetime')
-                        p2 = group[group['_tipo'] == 'inicio_operativo']
-                        p5 = group[group['_tipo'] == 'cierre_jornada']
-                        
-                        if p2.empty or p5.empty: continue
-                            
-                        km_ini = p2.iloc[0]['kilometraje']
-                        km_fin = p5.iloc[0]['kilometraje']
-                        t_ini = p2.iloc[0]['datetime']
-                        t_fin = p5.iloc[0]['datetime']
-                        
-                        horas_jornada = (t_fin - t_ini).total_seconds() / 3600
-                        gps = p2.iloc[0].get('gps', 'No capturado') # Capturamos el GPS
+                    if 'gps' in df_raw.columns:
+                        df_raw['Link Mapa'] = df_raw['gps'].apply(lambda x: f"https://www.google.com/maps?q={x}" if x != "No capturado" else "Sin GPS")
+                        columnas_existentes.append('Link Mapa')
 
-                        ciclos.append({
-                            "Conductor": p2.iloc[0]['conductor'],
-                            "Remesa/Servicio": id_ciclo.split('_', 1)[1] if '_' in id_ciclo else id_ciclo,
-                            "KM_Totales": round(km_fin - km_ini, 2),
-                            "Horas_Jornada": round(horas_jornada, 2),
-                            "Alerta_Fatiga": "⚠️ EXCEDE 12 HORAS" if horas_jornada > 12 else "OK",
-                            "GPS": gps,
-                            "Link Mapa": f"https://www.google.com/maps?q={gps}" if gps != "No capturado" else "Sin GPS"
-                        })
-                    
-                    if not ciclos:
-                        st.warning("No se encontraron ciclos completos.")
-                    else:
-                        df_ciclos = pd.DataFrame(ciclos)
-                        def resaltar_fatiga(val):
-                            return 'background-color: #fee2e2; color: #991b1b; font-weight: bold;' if val == "⚠️ EXCEDE 12 HORAS" else ''
-                        
-                        # Mostramos la tabla con el Link del Mapa
-                        st.dataframe(
-                            df_ciclos.style.map(resaltar_fatiga, subset=['Alerta_Fatiga']), 
-                            use_container_width=True,
-                            column_config={
-                                "Link Mapa": st.column_config.LinkColumn("Ver en Google Maps")
-                            }
-                        )
+                    st.dataframe(
+                        df_raw[columnas_existentes], 
+                        use_container_width=True,
+                        column_config={
+                            "Link Mapa": st.column_config.LinkColumn("Ver en Google Maps")
+                        }
+                    )
 
             with tab_descargas:
                 st.subheader("Descargar Soportes por Remesa")
@@ -353,7 +328,6 @@ else:
 
     def procesar_envio(tipo_servicio, datos, archivos, subcarpeta):
         try:
-            # AQUÍ ASEGURAMOS QUE EL GPS SE GUARDE EN EL JSON
             datos["gps"] = coords_gps
             datos["hora_envio"] = obtener_hora_colombia().strftime("%H:%M:%S")
             datos["fecha_envio"] = obtener_hora_colombia().strftime("%Y-%m-%d")
