@@ -17,7 +17,7 @@ from googleapiclient.http import MediaIoBaseUpload
 # CONFIGURACIÓN GENERAL
 # ==========================================
 # ⚠️ PEGA AQUÍ EL ID DE TU CARPETA DE DRIVE
-CARPETA_RAIZ_DRIVE = "1ELcRPEKGw2_30p3g1NvrpXfxBP-YCSsJ" 
+CARPETA_RAIZ_DRIVE = "1ELcRPEKGw2_30p3g1NvrpXfxBP-YCsSJ" 
 ZONA_HORARIA = pytz.timezone('America/Bogota')
 
 def obtener_hora_colombia():
