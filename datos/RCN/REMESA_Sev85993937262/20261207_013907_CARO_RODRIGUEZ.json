@@ -1,0 +1,26 @@
+{
+  "conductor": "CARO RODRIGUEZ",
+  "documento": "1026296507",
+  "placa": "BBC123",
+  "num_remesa": "Sev85993937262",
+  "num_servicio": "34569",
+  "ceco": "356",
+  "proyecto": "Paramorderte",
+  "origen": "COTA",
+  "destino": "RECOTA",
+  "tipo_servicio": "URBANO",
+  "servicio_adicional": "NO",
+  "hora_add_inicio": "None",
+  "hora_add_fin": "None",
+  "km_adicionales": 0.0,
+  "kilometraje": 28134.0,
+  "gps": "No capturado",
+  "hora_envio": "20:39:06",
+  "fecha_envio": "2026-12-06",
+  "_tipo": "RCN",
+  "_subcarpeta": "REMESA_Sev85993937262",
+  "_enviado_en": "2026-12-07T01:39:08",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/RCN/REMESA_Sev85993937262/20261207_013907_CARO_RODRIGUEZ_1.jpg"
+  ]
+}
