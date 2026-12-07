@@ -16,13 +16,8 @@ from googleapiclient.http import MediaIoBaseUpload
 # ==========================================
 # CONFIGURACIÓN GENERAL
 # ==========================================
-# Si dejas esto vacío (""), el robot creará y compartirá la carpeta automáticamente.
-# Si prefieres usar tu carpeta, pon el ID aquí. (Asegúrate de que el robot sea Editor).
-CARPETA_RAIZ_DRIVE = "" 
-
-# ⚠️ PON AQUÍ TU CORREO DE GOOGLE (para que el robot te comparta la carpeta si la crea él)
+CARPETA_RAIZ_DRIVE = "" # Déjalo vacío para que el robot cree y comparta la carpeta automáticamente
 TU_CORREO_GOOGLE = "controldocumentalvigia@gmail.com" 
-
 ZONA_HORARIA = pytz.timezone('America/Bogota')
 
 def obtener_hora_colombia():
@@ -64,7 +59,6 @@ def get_drive_service():
 
 def obtener_o_crear_carpeta(service, nombre, parent_id):
     if parent_id == "":
-        # Si no hay padre, busca en la raíz del robot
         query = f"name = '{nombre}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
     else:
         query = f"'{parent_id}' in parents and name = '{nombre}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
@@ -81,14 +75,11 @@ def obtener_o_crear_carpeta(service, nombre, parent_id):
     except Exception:
         pass
 
-    # Crear si no existe
     file_metadata = {'name': nombre, 'mimeType': 'application/vnd.google-apps.folder'}
-    if parent_id != "":
-        file_metadata['parents'] = [parent_id]
+    if parent_id != "": file_metadata['parents'] = [parent_id]
         
     folder = service.files().create(body=file_metadata, fields='id, webViewLink', supportsAllDrives=True).execute()
     
-    # Si es la carpeta raíz (sin padre), la compartimos con tu correo personal
     if parent_id == "":
         try:
             permiso = {'type': 'user', 'role': 'writer', 'emailAddress': TU_CORREO_GOOGLE}
@@ -107,23 +98,18 @@ def subir_a_drive(service, file_info, parent_folder_id):
 def guardar_envio_drive(tipo_servicio, datos, archivos, subcarpeta):
     service = get_drive_service()
     
-    # 1. Carpeta Raíz
     if CARPETA_RAIZ_DRIVE == "":
         folder_raiz_id, _ = obtener_o_crear_carpeta(service, "Bitacora_Flota", "")
     else:
         folder_raiz_id = CARPETA_RAIZ_DRIVE
 
-    # 2. Carpetas Hijas (RCN o MULTICLIENTE)
     folder_principal_id, _ = obtener_o_crear_carpeta(service, tipo_servicio, folder_raiz_id)
-    # 3. Subcarpeta (REMESA o SERVICIO)
     folder_remesa_id, _ = obtener_o_crear_carpeta(service, subcarpeta, folder_principal_id)
     
-    # 4. Subir archivos
     for file_info in archivos:
         if not file_info: continue
         subir_a_drive(service, file_info, folder_remesa_id)
     
-    # 5. JSON de respaldo
     datos_txt = json.dumps(datos, ensure_ascii=False, indent=2)
     subir_a_drive(service, {"name": f"datos_{datetime.now(ZONA_HORARIA).strftime('%H%M%S')}.json", "data": datos_txt.encode('utf-8')}, folder_remesa_id)
 
@@ -175,7 +161,6 @@ def cerrar_sesion():
 st.set_page_config(page_title="Bitácora Conductor", page_icon="🚗", layout="wide")
 st.markdown("<style>.stButton button { width: 100%; font-size: 16px; padding: 10px; background-color: #1976D2; color: white; }</style>", unsafe_allow_html=True)
 
-# Cargar listas desde GitHub
 lista_conductores = obtener_lista_config("config/conductores.json")
 lista_clientes = obtener_lista_config("config/clientes.json") or ["VIGIA", "RCN"]
 lista_placas = obtener_lista_config("config/placas.json") or ["ABC123"]
@@ -208,7 +193,6 @@ if es_admin:
             st.rerun()
         try:
             service = get_drive_service()
-            # Validar conexión creando/leyendo la raíz
             if CARPETA_RAIZ_DRIVE == "":
                 folder_raiz_id, link_raiz = obtener_o_crear_carpeta(service, "Bitacora_Flota", "")
                 st.success("Carpeta raíz creada y compartida con tu correo.")
@@ -235,7 +219,7 @@ if es_admin:
             st.error(f"Error Drive: {e}")
 
     with tab_analisis:
-        st.info("Métricas de ejemplo (Conecta los datos reales si es necesario).")
+        st.info("Métricas de ejemplo.")
         df_demo = pd.DataFrame({
             "Conductor": ["JORGE CORTES", "BRAYAN ROMERO"],
             "KM_Totales": [150.0, 200.5],
@@ -312,33 +296,66 @@ else:
             except Exception as e:
                 st.error(f"❌ Error Drive: {e}")
 
-        # FORMULARIO RCN
+        # --- FORMULARIO RCN (CON PARÁMETROS COMPLETOS RESTAURADOS) ---
         if st.session_state.rol == "rcn":
             st.title("🚗 Bitácora RCN")
             st.success(f"Conductor: {conductor}")
             tabs_rcn = st.tabs(["1. Inicio RCN", "2. Fin RCN"])
             
             with tabs_rcn[0]:
-                num_servicio = st.text_input("N° de Servicio *")
-                placa = st.selectbox("Placa *", lista_placas)
-                km_inicio = st.number_input("Kilometraje Inicial *", min_value=0.0)
-                foto = st.camera_input("Fotografía Planilla *")
+                # RESTAURADO: # de Remesa
+                num_remesa = st.text_input("N° de Remesa *", key="rcn_remesa")
+                num_servicio = st.text_input("N° de Servicio *", key="rcn_serv")
+                placa = st.selectbox("Placa *", lista_placas, key="rcn_placa")
+                
+                ceco = st.text_input("CeCo *", key="rcn_ceco")
+                proyecto = st.text_input("Nombre del Proyecto *", key="rcn_proyecto")
+                col_o, col_d = st.columns(2)
+                origen = col_o.text_input("Origen *", key="rcn_origen").upper()
+                destino = col_d.text_input("Destino *", key="rcn_destino").upper()
+                tipo_servicio = st.selectbox("Tipo de Servicio", ["URBANO", "PERIFERIA", "AMBOS"], key="rcn_tipo")
+                
+                st.markdown("---")
+                adicional = st.radio("¿Realizó Servicios Adicionales?", ["NO", "SI"], key="rcn_adicional")
+                if adicional == "SI":
+                    col_ha, col_hb = st.columns(2)
+                    hora_add_inicio = col_ha.time_input("Hora Inicio Adicional", key="rcn_hadd_ini")
+                    hora_add_fin = col_hb.time_input("Hora Fin Adicional", key="rcn_hadd_fin")
+                    km_adicionales = st.number_input("Kilometraje recorrido en Adicionales *", min_value=0.0, step=1.0, key="rcn_km_add")
+                else:
+                    hora_add_inicio, hora_add_fin, km_adicionales = None, None, 0.0
+                
+                km_inicio = st.number_input("Kilometraje Inicial *", min_value=0.0, step=1.0, key="rcn_km_ini")
+                foto = st.camera_input("Fotografía Planilla *", key="cam_rcn_ini")
+                
                 if st.button("Enviar Inicio"):
                     if not foto: st.error("Falta foto.")
                     else:
-                        datos = {"conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, "num_servicio": num_servicio, "kilometraje": km_inicio}
-                        procesar_envio("RCN", datos, [preparar_archivo(foto)], f"SERVICIO_{num_servicio}")
+                        datos = {
+                            "conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, 
+                            "num_remesa": num_remesa, "num_servicio": num_servicio, "ceco": ceco, "proyecto": proyecto, 
+                            "origen": origen, "destino": destino, "tipo_servicio": tipo_servicio,
+                            "servicio_adicional": adicional, "hora_add_inicio": str(hora_add_inicio), 
+                            "hora_add_fin": str(hora_add_fin), "km_adicionales": km_adicionales,
+                            "kilometraje": km_inicio
+                        }
+                        # La carpeta usará la Remesa, si no hay, usará el Servicio
+                        carpeta_nombre = f"REMESA_{num_remesa}" if num_remesa else f"SERVICIO_{num_servicio}"
+                        procesar_envio("RCN", datos, [preparar_archivo(foto)], carpeta_nombre)
                         
             with tabs_rcn[1]:
-                km_fin = st.number_input("Kilometraje Final *", min_value=0.0)
-                foto_fin = st.camera_input("Fotografía Odómetro Final *")
+                obs = st.text_area("Observaciones Finales", key="rcn_obs_fin")
+                km_fin = st.number_input("Kilometraje Final *", min_value=0.0, step=1.0, key="rcn_km_fin")
+                foto_fin = st.camera_input("Fotografía Odómetro Final *", key="cam_rcn_fin")
+                
                 if st.button("Cerrar Jornada"):
                     if not foto_fin: st.error("Falta foto.")
                     else:
-                        datos = {"conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, "kilometraje": km_fin}
-                        procesar_envio("RCN", datos, [preparar_archivo(foto_fin)], f"SERVICIO_{num_servicio}")
+                        datos = {"conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, "kilometraje": km_fin, "sugerencias": obs}
+                        carpeta_nombre = f"REMESA_{num_remesa}" if num_remesa else f"SERVICIO_{num_servicio}"
+                        procesar_envio("RCN", datos, [preparar_archivo(foto_fin)], carpeta_nombre)
 
-        # FORMULARIO MULTI-CLIENTE
+        # --- FORMULARIO MULTI-CLIENTE (CON ERRORES DE CÁMARA CORREGIDOS) ---
         elif st.session_state.rol == "multi":
             st.title("🚗 Bitácora Multi-Cliente")
             st.success(f"Conductor: {conductor}")
@@ -348,15 +365,15 @@ else:
 
             with tabs[0]:
                 remesa = st.text_input("N° Remesa *", key="m1_remesa")
-                placa = st.selectbox("Placa *", lista_placas)
-                cliente = st.selectbox("Cliente *", lista_clientes)
+                placa = st.selectbox("Placa *", lista_placas, key="m1_placa")
+                cliente = st.selectbox("Cliente *", lista_clientes, key="m1_cliente")
                 if st.button("Guardar Datos"):
                     st.session_state.remesa_actual = remesa
                     st.success("Guardado.")
             
             with tabs[1]:
-                km = st.number_input("Kilometraje Salida *", min_value=0.0)
-                foto = st.camera_input("Foto Odómetro *")
+                km = st.number_input("Kilometraje Salida *", min_value=0.0, key="m2_km")
+                foto = st.camera_input("Foto Odómetro *", key="cam_m2")
                 if st.button("Registrar Salida"):
                     if not foto: st.error("Falta foto.")
                     else:
@@ -364,8 +381,8 @@ else:
                         procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto)], f"REMESA_{st.session_state.remesa_actual}")
 
             with tabs[2]:
-                km3 = st.number_input("Kilometraje Servicio *", min_value=0.0)
-                foto3 = st.camera_input("Foto Odómetro *")
+                km3 = st.number_input("Kilometraje Servicio *", min_value=0.0, key="m3_km")
+                foto3 = st.camera_input("Foto Odómetro *", key="cam_m3")
                 if st.button("Iniciar Servicio"):
                     if not foto3: st.error("Falta foto.")
                     else:
@@ -373,9 +390,9 @@ else:
                         procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto3)], f"REMESA_{st.session_state.remesa_actual}")
 
             with tabs[3]:
-                km4 = st.number_input("Kilometraje Fin *", min_value=0.0)
-                foto_odo = st.camera_input("Foto Odómetro *")
-                pdf = st.file_uploader("Planilla PDF *", type=["pdf"])
+                km4 = st.number_input("Kilometraje Fin *", min_value=0.0, key="m4_km")
+                foto_odo = st.camera_input("Foto Odómetro *", key="cam_m4")
+                pdf = st.file_uploader("Planilla PDF *", type=["pdf"], key="m4_pdf")
                 if st.button("Finalizar Servicio"):
                     if not foto_odo or not pdf: st.error("Faltan archivos.")
                     else:
@@ -383,8 +400,8 @@ else:
                         procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto_odo), preparar_archivo(pdf)], f"REMESA_{st.session_state.remesa_actual}")
 
             with tabs[4]:
-                km5 = st.number_input("Kilometraje Cierre *", min_value=0.0)
-                foto5 = st.camera_input("Foto Odómetro *")
+                km5 = st.number_input("Kilometraje Cierre *", min_value=0.0, key="m5_km")
+                foto5 = st.camera_input("Foto Odómetro *", key="cam_m5")
                 if st.button("Cerrar Jornada"):
                     if not foto5: st.error("Falta foto.")
                     else:
