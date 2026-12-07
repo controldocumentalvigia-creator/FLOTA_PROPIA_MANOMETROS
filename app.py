@@ -196,6 +196,12 @@ if not st.session_state.get("doc_actual"):
                 st.rerun()
             
             st.markdown("### 📊 Panel de Control")
+            
+            # NUEVO: Botón para forzar la actualización de datos
+            if st.button("🔄 Actualizar Datos desde GitHub", type="secondary"):
+                st.cache_data.clear() # Limpia la caché
+                st.rerun()
+
             tab_analisis, tab_descargas, tab_listas = st.tabs(["📈 Análisis y Fatiga", "📥 Descargar Soportes", "⚙️ Administrar Listas"])
             
             with tab_analisis:
@@ -360,7 +366,6 @@ else:
             tabs_rcn = st.tabs(["1. Inicio RCN", "2. Fin RCN"])
             
             with tabs_rcn[0]:
-                # --- INICIO RCN ---
                 st.markdown("#### Datos Generales")
                 c1, c2 = st.columns(2)
                 num_remesa = c1.text_input("N° de Remesa *", key="k_remesa")
@@ -400,7 +405,6 @@ else:
                 st.markdown("#### Odómetro y Soportes")
                 foto = st.camera_input("Fotografía Planilla *", key="k_foto")
                 
-                # NUEVO: Adjuntar planilla movido aquí
                 st.markdown("**Adjuntar Planilla (PDF o Imagen)**")
                 archivo_planilla = st.file_uploader("Sube la planilla", type=["pdf", "jpg", "jpeg", "png"], key="k_planilla")
                 
@@ -425,17 +429,14 @@ else:
                         procesar_envio("RCN", datos, archivos, carpeta)
                             
             with tabs_rcn[1]:
-                # --- FIN RCN ---
                 with st.form("form_rcn_fin"):
                     obs = st.text_area("Observaciones Finales")
-                    # QUITADO el Kilometraje Final
                     foto_fin = st.camera_input("Fotografía Odómetro Final *")
                     
                     if st.form_submit_button("Cerrar Jornada"):
                         if not foto_fin: 
                             st.error("La fotografía del odómetro es obligatoria.")
                         else:
-                            # Datos sin kilometraje
                             datos = {"conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, "sugerencias": obs}
                             archivos = [preparar_archivo(foto_fin)]
                             
