@@ -206,28 +206,38 @@ if not st.session_state.get("doc_actual"):
                 st.cache_data.clear()
                 st.rerun()
 
-            tab_analisis, tab_descargas, tab_listas = st.tabs(["📈 Análisis y Fatiga", "📥 Descargar Soportes", "⚙️ Administrar Listas"])
+            tab_analisis, tab_descargas, tab_listas = st.tabs(["📈 Análisis de Datos", "📥 Descargar Soportes", "⚙️ Administrar Listas"])
             
             with tab_analisis:
-                st.info("Registros individuales obtenidos de GitHub.")
+                st.info("Todos los registros obtenidos de GitHub.")
                 df_raw = obtener_todos_los_datos()
                 
                 if df_raw.empty:
                     st.warning("Aún no hay registros para mostrar.")
                 else:
-                    # Mostramos una tabla simplificada para que se vean TODOS los envíos
-                    columnas_mostrar = ['conductor', 'n_remesa', 'num_servicio', 'hora_envio', 'gps']
-                    columnas_existentes = [c for c in columnas_mostrar if c in df_raw.columns]
+                    # Limpiamos los nombres de las columnas para que se vean bonitos
+                    df_raw = df_raw.rename(columns={
+                        "conductor": "Conductor",
+                        "n_remesa": "N° Remesa",
+                        "num_servicio": "N° Servicio",
+                        "hora_envio": "Hora",
+                        "fecha_envio": "Fecha",
+                        "gps": "GPS"
+                    })
                     
-                    if 'gps' in df_raw.columns:
-                        df_raw['Link Mapa'] = df_raw['gps'].apply(lambda x: f"https://www.google.com/maps?q={x}" if x != "No capturado" else "Sin GPS")
-                        columnas_existentes.append('Link Mapa')
+                    # Creamos la columna del link
+                    if 'GPS' in df_raw.columns:
+                        df_raw['Link Mapa'] = df_raw['GPS'].apply(lambda x: f"https://www.google.com/maps?q={x}" if x != "No capturado" else "Sin GPS")
 
+                    # Reordenamos para mostrar lo importante primero
+                    columnas_mostrar = ['Fecha', 'Hora', 'Conductor', 'N° Remesa', 'N° Servicio', 'GPS', 'Link Mapa']
+                    columnas_finales = [c for c in columnas_mostrar if c in df_raw.columns]
+                    
                     st.dataframe(
-                        df_raw[columnas_existentes], 
+                        df_raw[columnas_finales], 
                         use_container_width=True,
                         column_config={
-                            "Link Mapa": st.column_config.LinkColumn("Ver en Google Maps")
+                            "Link Mapa": st.column_config.LinkColumn("Ver en Maps")
                         }
                     )
 
