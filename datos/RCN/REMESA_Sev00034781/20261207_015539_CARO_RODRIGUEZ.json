@@ -1,0 +1,17 @@
+{
+  "conductor": "CARO RODRIGUEZ",
+  "documento": "1026296507",
+  "placa": "BBC123",
+  "kilometraje": 500.0,
+  "sugerencias": "Horas adicional ",
+  "gps": "No capturado",
+  "hora_envio": "20:55:39",
+  "fecha_envio": "2026-12-06",
+  "_tipo": "RCN",
+  "_subcarpeta": "REMESA_Sev00034781",
+  "_enviado_en": "2026-12-07T01:55:43",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/RCN/REMESA_Sev00034781/20261207_015539_CARO_RODRIGUEZ_1.jpg",
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/RCN/REMESA_Sev00034781/20261207_015539_CARO_RODRIGUEZ_2.jpg"
+  ]
+}
