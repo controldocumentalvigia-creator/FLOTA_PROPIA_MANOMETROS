@@ -65,12 +65,36 @@ def get_drive_service():
     return build('drive', 'v3', credentials=creds)
 
 def obtener_o_crear_carpeta(service, nombre, parent_id):
-    query = f"name='{nombre}' and mimeType='application/vnd.google-apps.folder' and '{parent_id}' in parents and trashed=false"
-    results = service.files().list(q=query, spaces='drive', fields='files(id, name)').execute()
+    # Limpiamos el parent_id por si tiene espacios o caracteres extra
+    parent_id = parent_id.strip()
+    
+    # Consulta estándar
+    query = f"name = '{nombre}' and mimeType = 'application/vnd.google-apps.folder' and '{parent_id}' in parents and trashed = false"
+    
+    results = service.files().list(
+        q=query,
+        spaces='drive',
+        corpora='allDrives',           # <--- ESTO ES CLAVE
+        includeItemsFromAllDrives=True, # <--- ESTO ES CLAVE
+        supportsAllDrives=True,         # <--- ESTO ES CLAVE
+        fields='files(id, name)'
+    ).execute()
+    
     items = results.get('files', [])
-    if items: return items[0]['id']
-    file_metadata = {'name': nombre, 'mimeType': 'application/vnd.google-apps.folder', 'parents': [parent_id]}
-    folder = service.files().create(body=file_metadata, fields='id').execute()
+    if items:
+        return items[0]['id']
+    
+    # Si no existe, la creamos
+    file_metadata = {
+        'name': nombre,
+        'mimeType': 'application/vnd.google-apps.folder',
+        'parents': [parent_id]
+    }
+    folder = service.files().create(
+        body=file_metadata, 
+        fields='id',
+        supportsAllDrives=True
+    ).execute()
     return folder.get('id')
 
 def subir_a_drive(service, file_info, parent_folder_id):
