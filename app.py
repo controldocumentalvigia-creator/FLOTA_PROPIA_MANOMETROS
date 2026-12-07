@@ -120,11 +120,15 @@ if "rol" not in st.session_state: st.session_state.rol = None
 if "doc_actual" not in st.session_state:
     query_params = st.query_params
     st.session_state.doc_actual = query_params.get("doc", None)
+if "tab_activa" not in st.session_state:
+    st.session_state.tab_activa = 0
 
 def guardar_sesion(doc, rol):
     st.query_params["doc"] = doc
     st.session_state.doc_actual = doc
     st.session_state.rol = rol
+    # Determinamos a qué pestaña ir: 0=Login, 1=RCN, 2=Multi, 3=Admin
+    st.session_state.tab_activa = 1 if rol == "rcn" else 2
 
 def cerrar_sesion():
     st.query_params.clear()
@@ -160,11 +164,28 @@ lista_conductores = obtener_lista_config("config/conductores.json")
 lista_clientes = obtener_lista_config("config/clientes.json") or ["VIGIA", "RCN"]
 lista_placas = obtener_lista_config("config/placas.json") or ["ABC123"]
 
+# Función JS para forzar el clic en la pestaña activa
+def forzar_pestana(index):
+    js = f"""
+    <script>
+    var tabs = window.parent.document.querySelectorAll('button[data-baseweb="tab"]');
+    if (tabs.length > {index}) {{
+        tabs[{index}].click();
+    }}
+    </script>
+    """
+    components.html(js, height=0, width=0)
+
 # Creamos las pestañas principales
 tab_acceso, tab_rcn, tab_multi, tab_admin = st.tabs(["👤 Acceso / Login", "🚏 RCN", "🚚 Multi-Cliente", "⚙️ Administrador"])
 
+# Forzamos la pestaña si venimos de un login
+if st.session_state.tab_activa > 0:
+    forzar_pestana(st.session_state.tab_activa)
+    st.session_state.tab_activa = 0 # Reseteamos para que no quede en bucle
+
 # ==========================================
-# PESTAÑA 1: ACCESO / LOGIN (PRIMERO CÉDULA, LUEGO PERFIL)
+# PESTAÑA 1: ACCESO / LOGIN
 # ==========================================
 with tab_acceso:
     st.markdown("<h3 style='text-align: center;'>Bienvenido a la Bitácora</h3>", unsafe_allow_html=True)
@@ -177,9 +198,7 @@ with tab_acceso:
         st.info("Ingresa tu número de cédula y selecciona tu perfil para comenzar.")
         
         with st.form("form_login"):
-            # ORDEN CORREGIDO: Primero la cédula
             doc_input = st.text_input("1. Número de Cédula")
-            # Luego el perfil
             perfil = st.selectbox("2. Seleccione su Perfil", ["Seleccione...", "Coordinador RCN", "Coordinador Multi-Cliente"])
             
             submit = st.form_submit_button("▶️ Ingresar al Sistema")
@@ -194,7 +213,6 @@ with tab_acceso:
                     if c_name:
                         rol_asignado = "rcn" if perfil == "Coordinador RCN" else "multi"
                         guardar_sesion(doc_input, rol_asignado)
-                        # Forzamos la recarga para que se actualice la vista
                         st.rerun()
                     else:
                         st.error("❌ Cédula no encontrada. Contacte al administrador.")
