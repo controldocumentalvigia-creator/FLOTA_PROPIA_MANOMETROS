@@ -1,0 +1,21 @@
+{
+  "conductor": "DAVID",
+  "documento": "1015454482",
+  "placa": "BBC123",
+  "n_remesa": "162728",
+  "n_orden": "16728292",
+  "n_asignado": "6162728",
+  "n_viaje": "16627282",
+  "ceco": "16272728",
+  "cliente": "JHON MARIO DELGADO MEJIA",
+  "kilometraje": 0.12,
+  "gps": "No capturado",
+  "hora_envio": "00:00:05",
+  "fecha_envio": "2026-12-07",
+  "_tipo": "MULTICLIENTE",
+  "_subcarpeta": "REMESA_162728",
+  "_enviado_en": "2026-12-07T05:00:07",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/MULTICLIENTE/REMESA_162728/20261207_050006_DAVID_1.jpg"
+  ]
+}
