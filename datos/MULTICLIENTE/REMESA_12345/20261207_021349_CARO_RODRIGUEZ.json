@@ -1,0 +1,18 @@
+{
+  "conductor": "CARO RODRIGUEZ",
+  "documento": "1026296507",
+  "placa": "BBC123",
+  "n_remesa": "12345",
+  "kilometraje": 5010.0,
+  "cliente": "ENERGIKA SOLUTIONS S.A.S. E.S.P.",
+  "gps": "No capturado",
+  "hora_envio": "21:13:49",
+  "fecha_envio": "2026-12-06",
+  "_tipo": "MULTICLIENTE",
+  "_subcarpeta": "REMESA_12345",
+  "_enviado_en": "2026-12-07T02:13:53",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/MULTICLIENTE/REMESA_12345/20261207_021349_CARO_RODRIGUEZ_1.jpg",
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/MULTICLIENTE/REMESA_12345/20261207_021349_CARO_RODRIGUEZ_2.jpg"
+  ]
+}
