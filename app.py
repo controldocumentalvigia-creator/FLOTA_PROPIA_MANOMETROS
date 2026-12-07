@@ -49,115 +49,65 @@ def guardar_config(ruta_archivo, datos):
 
 # --- CONEXIÓN A DRIVE (Para los archivos) ---
 def get_drive_service():
-    # 1. Leemos la sección tal como la configuramos en los Secrets
     creds_info = dict(st.secrets["gcp_service_account"])
-    
-    # 2. LA MAGIA: Reemplazamos los saltos de línea literales (\n) por reales
-    # Esto evita el error de "Invalid control character" o "Invalid JWT"
     if "private_key" in creds_info:
         creds_info["private_key"] = creds_info["private_key"].replace("\\n", "\n")
-        
-    # 3. Creamos las credenciales
     creds = service_account.Credentials.from_service_account_info(
-        creds_info,
-        scopes=['https://www.googleapis.com/auth/drive']
+        creds_info, scopes=['https://www.googleapis.com/auth/drive']
     )
     return build('drive', 'v3', credentials=creds)
 
 def obtener_o_crear_carpeta(service, nombre, parent_id):
-    # Limpiamos el parent_id por si tiene espacios o caracteres extra
     parent_id = parent_id.strip()
-    
-    # Consulta estándar
-    query = f"name = '{nombre}' and mimeType = 'application/vnd.google-apps.folder' and '{parent_id}' in parents and trashed = false"
-    
-    results = service.files().list(
-        q=query,
-        spaces='drive',
-        corpora='allDrives',           # <--- ESTO ES CLAVE
-        includeItemsFromAllDrives=True, # <--- ESTO ES CLAVE
-        supportsAllDrives=True,         # <--- ESTO ES CLAVE
-        fields='files(id, name)'
-    ).execute()
-    
-    items = results.get('files', [])
-    if items:
-        return items[0]['id']
-    
-    # Si no existe, la creamos
-    file_metadata = {
-        'name': nombre,
-        'mimeType': 'application/vnd.google-apps.folder',
-        'parents': [parent_id]
-    }
-    folder = service.files().create(
-        body=file_metadata, 
-        fields='id',
-        supportsAllDrives=True
-    ).execute()
+    # Buscar si la carpeta ya existe dentro del padre
+    query = f"'{parent_id}' in parents and name = '{nombre}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+    try:
+        results = service.files().list(
+            q=query, spaces='drive', corpora='allDrives', 
+            includeItemsFromAllDrives=True, supportsAllDrives=True, 
+            fields='files(id, name)'
+        ).execute()
+        items = results.get('files', [])
+        if items:
+            return items[0]['id']
+    except Exception as e:
+        st.warning(f"Aviso al buscar carpeta '{nombre}': {e}")
+
+    # Si no existe, crearla
+    file_metadata = {'name': nombre, 'mimeType': 'application/vnd.google-apps.folder', 'parents': [parent_id]}
+    folder = service.files().create(body=file_metadata, fields='id', supportsAllDrives=True).execute()
     return folder.get('id')
 
 def subir_a_drive(service, file_info, parent_folder_id):
     file_metadata = {'name': file_info["name"], 'parents': [parent_folder_id]}
     media = MediaIoBaseUpload(io.BytesIO(file_info["data"]), mimetype='application/octet-stream', resumable=True)
-    file = service.files().create(body=file_metadata, media_body=media, fields='id').execute()
+    file = service.files().create(body=file_metadata, media_body=media, fields='id', supportsAllDrives=True).execute()
     return file.get('id')
 
 def guardar_envio_drive(tipo_servicio, datos, archivos, subcarpeta):
     service = get_drive_service()
+    
+    # 1. Verificar acceso a la carpeta raíz (Evita el error 404 "File not found: .")
+    try:
+        service.files().get(fileId=CARPETA_RAIZ_DRIVE, fields="id, name", supportsAllDrives=True).execute()
+    except Exception as e:
+        raise Exception(f"No se puede acceder a la carpeta raíz de Drive. Verifica que esté compartida con el robot. Detalle: {e}")
+
+    # 2. Crear carpetas
     folder_principal_id = obtener_o_crear_carpeta(service, tipo_servicio, CARPETA_RAIZ_DRIVE)
     folder_remesa_id = obtener_o_crear_carpeta(service, subcarpeta, folder_principal_id)
+    
+    # 3. Subir archivos
     for file_info in archivos:
         if not file_info: continue
         subir_a_drive(service, file_info, folder_remesa_id)
+    
+    # 4. Guardar JSON de respaldo
     datos_txt = json.dumps(datos, ensure_ascii=False, indent=2)
     subir_a_drive(service, {"name": f"datos_{datetime.now(ZONA_HORARIA).strftime('%H%M%S')}.json", "data": datos_txt.encode('utf-8')}, folder_remesa_id)
 
 # ==========================================
-# ANÁLISIS DE FATIGA (RECUPERADO)
-# ==========================================
-def calcular_metricas_transporte(df):
-    if df.empty: return pd.DataFrame()
-    df['datetime'] = pd.to_datetime(df['fecha_envio'] + ' ' + df['hora_envio'])
-    df['kilometraje'] = pd.to_numeric(df['kilometraje'], errors='coerce')
-    df['id_ciclo'] = df['documento'] + "_" + df.get('n_remesa', df.get('num_servicio', 'SIN_ID'))
-    
-    ciclos = []
-    for id_ciclo, group in df.groupby('id_ciclo'):
-        group = group.sort_values('datetime')
-        p2 = group[group['_tipo'] == 'inicio_operativo']
-        p3 = group[group['_tipo'] == 'inicio_servicio']
-        p4 = group[group['_tipo'] == 'fin_servicio']
-        p5 = group[group['_tipo'] == 'cierre_jornada']
-        
-        if p2.empty or p5.empty: continue
-            
-        km_ini = p2.iloc[0]['kilometraje']
-        km_fin = p5.iloc[0]['kilometraje']
-        t_ini = p2.iloc[0]['datetime']
-        t_fin = p5.iloc[0]['datetime']
-        
-        horas_jornada = (t_fin - t_ini).total_seconds() / 3600
-        
-        gps = "N/A"
-        for _, row in group.iterrows():
-            if "gps" in row and row["gps"] != "No capturado":
-                gps = row["gps"]
-                break
-
-        ciclos.append({
-            "Fecha": p2.iloc[0]['fecha_envio'],
-            "Conductor": p2.iloc[0]['conductor'],
-            "Placa": p2.iloc[0]['placa'],
-            "KM_Totales": km_fin - km_ini,
-            "Horas_Jornada": round(horas_jornada, 2),
-            "Alerta_Fatiga": "⚠️ EXCEDE 12 HORAS" if horas_jornada > 12 else "OK",
-            "Link_Mapa": f"https://www.google.com/maps?q={gps}" if gps != "N/A" else "Sin GPS"
-        })
-    return pd.DataFrame(ciclos)
-
-# ==========================================
-# COMPONENTES Y PERSISTENCIA
+# COMPONENTES EN TIEMPO REAL (GPS y RELOJ)
 # ==========================================
 def obtener_datos_tiempo_real():
     components.html("""
@@ -182,6 +132,9 @@ def obtener_datos_tiempo_real():
     query_params = st.query_params
     return query_params.get("gps", "No capturado")
 
+# ==========================================
+# PERSISTENCIA DE SESIÓN
+# ==========================================
 query_params = st.query_params
 if "doc" in query_params:
     st.session_state.doc_actual = query_params["doc"]
@@ -201,6 +154,7 @@ def cerrar_sesion():
 st.set_page_config(page_title="Bitácora Conductor", page_icon="🚗", layout="wide")
 st.markdown("<style>.stButton button { width: 100%; font-size: 16px; padding: 10px; background-color: #1976D2; color: white; }</style>", unsafe_allow_html=True)
 
+# Cargar listas desde GitHub
 lista_conductores = obtener_lista_config("config/conductores.json")
 lista_clientes = obtener_lista_config("config/clientes.json") or ["VIGIA", "RCN"]
 lista_placas = obtener_lista_config("config/placas.json") or ["ABC123"]
@@ -221,7 +175,7 @@ with st.sidebar:
             else: st.session_state.rol = None
 
 # ==========================================
-# VISTA ADMINISTRADOR (DRIVE + LISTAS + FATIGA)
+# VISTA ADMINISTRADOR (DRIVE + FATIGA + LISTAS)
 # ==========================================
 if es_admin:
     st.title("📊 Panel de Control y Soportes")
@@ -233,23 +187,28 @@ if es_admin:
             st.rerun()
         try:
             service = get_drive_service()
+            # Verificamos acceso a la carpeta raíz primero
+            service.files().get(fileId=CARPETA_RAIZ_DRIVE, fields="id, name", supportsAllDrives=True).execute()
+            
             query = f"'{CARPETA_RAIZ_DRIVE}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"
-            resultados = service.files().list(q=query, fields="files(id, name, webViewLink)").execute()
+            resultados = service.files().list(q=query, spaces='drive', corpora='allDrives', includeItemsFromAllDrives=True, supportsAllDrives=True, fields="files(id, name, webViewLink)").execute()
             carpetas = resultados.get('files', [])
             
-            for carpeta in carpetas:
-                st.subheader(f"📁 {carpeta['name']}")
-                st.markdown(f"[Abrir carpeta en Drive]({carpeta['webViewLink']})")
-                q_sub = f"'{carpeta['id']}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"
-                sub_res = service.files().list(q=q_sub, fields="files(id, name, webViewLink)").execute()
-                if sub_res.get('files'):
-                    st.dataframe(pd.DataFrame(sub_res['files']), column_config={"webViewLink": st.column_config.LinkColumn("Link")})
-                st.markdown("---")
+            if not carpetas:
+                st.warning("No hay carpetas creadas aún.")
+            else:
+                for carpeta in carpetas:
+                    st.subheader(f"📁 {carpeta['name']}")
+                    st.markdown(f"[Abrir carpeta en Drive]({carpeta['webViewLink']})")
+                    q_sub = f"'{carpeta['id']}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"
+                    sub_res = service.files().list(q=q_sub, spaces='drive', corpora='allDrives', includeItemsFromAllDrives=True, supportsAllDrives=True, fields="files(id, name, webViewLink)").execute()
+                    if sub_res.get('files'):
+                        st.dataframe(pd.DataFrame(sub_res['files']), column_config={"webViewLink": st.column_config.LinkColumn("Link")})
+                    st.markdown("---")
         except Exception as e:
             st.error(f"Error Drive: {e}")
 
     with tab_analisis:
-        # Para el análisis, traemos un ejemplo o los datos reales de GitHub si los tuvieras
         st.info("Métricas de ejemplo (Conecta los datos reales si es necesario).")
         df_demo = pd.DataFrame({
             "Conductor": ["JORGE CORTES", "BRAYAN ROMERO"],
@@ -257,10 +216,8 @@ if es_admin:
             "Horas_Jornada": [10.5, 13.0],
             "Alerta_Fatiga": ["OK", "⚠️ EXCEDE 12 HORAS"]
         })
-        
         def resaltar_fatiga(val):
             return 'background-color: #ffcccc; color: #cc0000; font-weight: bold;' if val == "⚠️ EXCEDE 12 HORAS" else ''
-
         st.dataframe(df_demo.style.map(resaltar_fatiga, subset=['Alerta_Fatiga']), use_container_width=True)
 
     with tab_listas:
@@ -302,7 +259,7 @@ else:
                         guardar_sesion(doc_input)
                         st.rerun()
                     else:
-                        st.error("❌ Cédula no encontrada.")
+                        st.error("❌ Cédula no encontrada en la base de datos.")
     else:
         coords_gps = obtener_datos_tiempo_real()
         conductor = next((c["nombre"] for c in lista_conductores if c["documento"] == st.session_state.doc_actual.strip()), "Desconocido")
