@@ -360,7 +360,7 @@ else:
             tabs_rcn = st.tabs(["1. Inicio RCN", "2. Fin RCN"])
             
             with tabs_rcn[0]:
-                # --- AQUI EMPIEZA EL CAMBIO CLAVE ---
+                # --- INICIO RCN ---
                 st.markdown("#### Datos Generales")
                 c1, c2 = st.columns(2)
                 num_remesa = c1.text_input("N° de Remesa *", key="k_remesa")
@@ -384,7 +384,6 @@ else:
                 st.markdown("---")
                 st.markdown("#### Servicios Adicionales")
                 
-                # EL RADIO BUTTON ESTÁ FUERA DEL FORMULARIO PARA QUE ACTUALICE LA PANTALLA AL INSTANTE
                 adicional = st.radio("¿Realizó Servicios Adicionales?", ["NO", "SI"], horizontal=True, key="k_adicional")
                 
                 if adicional == "SI":
@@ -401,9 +400,13 @@ else:
                 st.markdown("#### Odómetro y Soportes")
                 foto = st.camera_input("Fotografía Planilla *", key="k_foto")
                 
-                # EL BOTÓN DE ENVIAR ESTÁ AL FINAL
+                # NUEVO: Adjuntar planilla movido aquí
+                st.markdown("**Adjuntar Planilla (PDF o Imagen)**")
+                archivo_planilla = st.file_uploader("Sube la planilla", type=["pdf", "jpg", "jpeg", "png"], key="k_planilla")
+                
                 if st.button("Registrar Salida", type="primary"):
-                    if not foto: st.error("La fotografía es obligatoria.")
+                    if not foto: 
+                        st.error("La fotografía del odómetro es obligatoria.")
                     else:
                         datos = {
                             "conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, 
@@ -414,25 +417,27 @@ else:
                             "hora_add_fin": str(hora_add_fin), 
                             "km_add_inicio": km_add_inicio, "km_add_fin": km_add_fin
                         }
+                        archivos = [preparar_archivo(foto)]
+                        if archivo_planilla:
+                            archivos.append(preparar_archivo(archivo_planilla))
+                            
                         carpeta = f"REMESA_{num_remesa}" if num_remesa else f"SERVICIO_{num_servicio}"
-                        procesar_envio("RCN", datos, [preparar_archivo(foto)], carpeta)
+                        procesar_envio("RCN", datos, archivos, carpeta)
                             
             with tabs_rcn[1]:
+                # --- FIN RCN ---
                 with st.form("form_rcn_fin"):
                     obs = st.text_area("Observaciones Finales")
-                    km_fin = st.number_input("Kilometraje Final *", min_value=0.0, step=1.0)
+                    # QUITADO el Kilometraje Final
                     foto_fin = st.camera_input("Fotografía Odómetro Final *")
                     
-                    st.markdown("**Adjuntar Planilla (PDF o Imagen)**")
-                    archivo_planilla = st.file_uploader("Sube la planilla (opcional)", type=["pdf", "jpg", "jpeg", "png"])
-                    
                     if st.form_submit_button("Cerrar Jornada"):
-                        if not foto_fin: st.error("La fotografía del odómetro es obligatoria.")
+                        if not foto_fin: 
+                            st.error("La fotografía del odómetro es obligatoria.")
                         else:
-                            datos = {"conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, "kilometraje": km_fin, "sugerencias": obs}
+                            # Datos sin kilometraje
+                            datos = {"conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, "sugerencias": obs}
                             archivos = [preparar_archivo(foto_fin)]
-                            if archivo_planilla:
-                                archivos.append(preparar_archivo(archivo_planilla))
                             
                             carpeta = f"REMESA_{num_remesa}" if num_remesa else f"SERVICIO_{num_servicio}"
                             procesar_envio("RCN", datos, archivos, carpeta)
