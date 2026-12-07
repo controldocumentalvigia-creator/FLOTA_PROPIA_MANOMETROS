@@ -132,21 +132,40 @@ def cerrar_sesion():
 # INTERFAZ PRINCIPAL Y ESTILOS
 # ==========================================
 st.set_page_config(page_title="Vigía - Bitácora", page_icon="🛡️", layout="wide")
-st.markdown("""
+
+# CSS para forzar que la barra lateral siempre esté visible
+st.markdown(
+    """
     <style>
-    .stApp { background-color: #f4f7f6; }
-    html, body, [class*="css"] { font-family: 'Inter', 'Segoe UI', sans-serif; }
-    h1, h2, h3 { color: #1a365d; font-weight: 700; }
-    .stTabs [data-baseweb="tab-list"] { gap: 10px; background-color: #e2e8f0; padding: 10px; border-radius: 10px; }
-    .stTabs [data-baseweb="tab"] { background-color: transparent; border-radius: 8px; padding: 10px 20px; font-weight: 600; color: #4a5568; }
-    .stTabs [aria-selected="true"] { background-color: #ffffff !important; color: #1a365d !important; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-    .stTextInput input, .stNumberInput input, .stSelectbox div[data-baseweb="select"] { border-radius: 8px !important; border: 1px solid #cbd5e0 !important; padding: 10px !important; background-color: #ffffff !important; }
-    .stButton button { width: 100%; background-color: #1e3a8a; color: white; border-radius: 8px; padding: 12px; font-weight: 600; font-size: 16px; transition: all 0.3s ease; border: none; }
-    .stButton button:hover { background-color: #2563eb; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3); }
-    div[data-testid="stForm"] { background-color: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); border: 1px solid #e2e8f0; }
-    [data-testid="stSidebar"] { background-color: #ffffff; border-right: 1px solid #e2e8f0; }
+        .stApp { background-color: #f4f7f6; }
+        html, body, [class*="css"] { font-family: 'Inter', 'Segoe UI', sans-serif; }
+        h1, h2, h3 { color: #1a365d; font-weight: 700; }
+        
+        /* Forzar visibilidad de la barra lateral */
+        [data-testid="stSidebar"] {
+            display: block !important;
+            min-width: 320px !important;
+            max-width: 350px !important;
+            background-color: #ffffff;
+            border-right: 1px solid #e2e8f0;
+        }
+        
+        /* Ocultar el botón para colapsar la barra lateral */
+        [data-testid="stSidebarCollapseButton"] {
+            display: none !important;
+        }
+        
+        .stTabs [data-baseweb="tab-list"] { gap: 10px; background-color: #e2e8f0; padding: 10px; border-radius: 10px; }
+        .stTabs [data-baseweb="tab"] { background-color: transparent; border-radius: 8px; padding: 10px 20px; font-weight: 600; color: #4a5568; }
+        .stTabs [aria-selected="true"] { background-color: #ffffff !important; color: #1a365d !important; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .stTextInput input, .stNumberInput input, .stSelectbox div[data-baseweb="select"] { border-radius: 8px !important; border: 1px solid #cbd5e0 !important; padding: 10px !important; background-color: #ffffff !important; }
+        .stButton button { width: 100%; background-color: #1e3a8a; color: white; border-radius: 8px; padding: 12px; font-weight: 600; font-size: 16px; transition: all 0.3s ease; border: none; }
+        .stButton button:hover { background-color: #2563eb; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3); }
+        div[data-testid="stForm"] { background-color: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); border: 1px solid #e2e8f0; }
     </style>
-""", unsafe_allow_html=True)
+    """, 
+    unsafe_allow_html=True
+)
 
 try:
     st.image("logo.png", width=250)
@@ -371,7 +390,7 @@ else:
             except Exception as e:
                 st.error(f"❌ Error de conexión: {e}")
 
-        # --- FORMULARIO RCN (INTACTO) ---
+        # --- FORMULARIO RCN ---
         if st.session_state.rol == "rcn":
             st.markdown(f"<h2 style='text-align: center;'>Bitácora RCN</h2>", unsafe_allow_html=True)
             st.markdown(f"<p style='text-align: center; color: #64748b;'>Conductor: <b>{conductor}</b></p>", unsafe_allow_html=True)
@@ -449,7 +468,7 @@ else:
                 if st.button("🔒 Finalizar y Siguiente Registro", type="primary"):
                     cerrar_sesion()
 
-        # --- FORMULARIO MULTI-CLIENTE (CON CAMPOS SOLICITADOS) ---
+        # --- FORMULARIO MULTI-CLIENTE ---
         elif st.session_state.rol == "multi":
             st.markdown(f"<h2 style='text-align: center;'>Bitácora Multi-Cliente</h2>", unsafe_allow_html=True)
             st.markdown(f"<p style='text-align: center; color: #64748b;'>Conductor: <b>{conductor}</b></p>", unsafe_allow_html=True)
@@ -462,7 +481,6 @@ else:
                 with st.form("form_multi_1"):
                     st.markdown("#### Información del Viaje")
                     
-                    # CAMPOS ACTUALIZADOS: Sin servicio, con orden, asignado, viaje
                     num_remesa = st.text_input("N° Remesa *")
                     num_orden = st.text_input("N° de Orden *")
                     num_asignado = st.text_input("N° Asignado")
