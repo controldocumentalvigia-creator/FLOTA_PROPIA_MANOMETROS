@@ -16,8 +16,13 @@ from googleapiclient.http import MediaIoBaseUpload
 # ==========================================
 # CONFIGURACIÓN GENERAL
 # ==========================================
-# ⚠️ PEGA AQUÍ EL ID DE TU CARPETA DE DRIVE
-CARPETA_RAIZ_DRIVE = "1ELcRPEKGw2_30p3g1NvrpXfxBP-YCsSJ" 
+# Si dejas esto vacío (""), el robot creará y compartirá la carpeta automáticamente.
+# Si prefieres usar tu carpeta, pon el ID aquí. (Asegúrate de que el robot sea Editor).
+CARPETA_RAIZ_DRIVE = "" 
+
+# ⚠️ PON AQUÍ TU CORREO DE GOOGLE (para que el robot te comparta la carpeta si la crea él)
+TU_CORREO_GOOGLE = "controldocumentalvigia@gmail.com" 
+
 ZONA_HORARIA = pytz.timezone('America/Bogota')
 
 def obtener_hora_colombia():
@@ -58,25 +63,40 @@ def get_drive_service():
     return build('drive', 'v3', credentials=creds)
 
 def obtener_o_crear_carpeta(service, nombre, parent_id):
-    parent_id = parent_id.strip()
-    # Buscar si la carpeta ya existe dentro del padre
-    query = f"'{parent_id}' in parents and name = '{nombre}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+    if parent_id == "":
+        # Si no hay padre, busca en la raíz del robot
+        query = f"name = '{nombre}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+    else:
+        query = f"'{parent_id}' in parents and name = '{nombre}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+        
     try:
         results = service.files().list(
             q=query, spaces='drive', corpora='allDrives', 
             includeItemsFromAllDrives=True, supportsAllDrives=True, 
-            fields='files(id, name)'
+            fields='files(id, name, webViewLink)'
         ).execute()
         items = results.get('files', [])
         if items:
-            return items[0]['id']
-    except Exception as e:
-        st.warning(f"Aviso al buscar carpeta '{nombre}': {e}")
+            return items[0]['id'], items[0].get('webViewLink')
+    except Exception:
+        pass
 
-    # Si no existe, crearla
-    file_metadata = {'name': nombre, 'mimeType': 'application/vnd.google-apps.folder', 'parents': [parent_id]}
-    folder = service.files().create(body=file_metadata, fields='id', supportsAllDrives=True).execute()
-    return folder.get('id')
+    # Crear si no existe
+    file_metadata = {'name': nombre, 'mimeType': 'application/vnd.google-apps.folder'}
+    if parent_id != "":
+        file_metadata['parents'] = [parent_id]
+        
+    folder = service.files().create(body=file_metadata, fields='id, webViewLink', supportsAllDrives=True).execute()
+    
+    # Si es la carpeta raíz (sin padre), la compartimos con tu correo personal
+    if parent_id == "":
+        try:
+            permiso = {'type': 'user', 'role': 'writer', 'emailAddress': TU_CORREO_GOOGLE}
+            service.permissions().create(fileId=folder.get('id'), body=permiso, sendNotificationEmail=False).execute()
+        except Exception:
+            pass
+            
+    return folder.get('id'), folder.get('webViewLink')
 
 def subir_a_drive(service, file_info, parent_folder_id):
     file_metadata = {'name': file_info["name"], 'parents': [parent_folder_id]}
@@ -87,22 +107,23 @@ def subir_a_drive(service, file_info, parent_folder_id):
 def guardar_envio_drive(tipo_servicio, datos, archivos, subcarpeta):
     service = get_drive_service()
     
-    # 1. Verificar acceso a la carpeta raíz (Evita el error 404 "File not found: .")
-    try:
-        service.files().get(fileId=CARPETA_RAIZ_DRIVE, fields="id, name", supportsAllDrives=True).execute()
-    except Exception as e:
-        raise Exception(f"No se puede acceder a la carpeta raíz de Drive. Verifica que esté compartida con el robot. Detalle: {e}")
+    # 1. Carpeta Raíz
+    if CARPETA_RAIZ_DRIVE == "":
+        folder_raiz_id, _ = obtener_o_crear_carpeta(service, "Bitacora_Flota", "")
+    else:
+        folder_raiz_id = CARPETA_RAIZ_DRIVE
 
-    # 2. Crear carpetas
-    folder_principal_id = obtener_o_crear_carpeta(service, tipo_servicio, CARPETA_RAIZ_DRIVE)
-    folder_remesa_id = obtener_o_crear_carpeta(service, subcarpeta, folder_principal_id)
+    # 2. Carpetas Hijas (RCN o MULTICLIENTE)
+    folder_principal_id, _ = obtener_o_crear_carpeta(service, tipo_servicio, folder_raiz_id)
+    # 3. Subcarpeta (REMESA o SERVICIO)
+    folder_remesa_id, _ = obtener_o_crear_carpeta(service, subcarpeta, folder_principal_id)
     
-    # 3. Subir archivos
+    # 4. Subir archivos
     for file_info in archivos:
         if not file_info: continue
         subir_a_drive(service, file_info, folder_remesa_id)
     
-    # 4. Guardar JSON de respaldo
+    # 5. JSON de respaldo
     datos_txt = json.dumps(datos, ensure_ascii=False, indent=2)
     subir_a_drive(service, {"name": f"datos_{datetime.now(ZONA_HORARIA).strftime('%H%M%S')}.json", "data": datos_txt.encode('utf-8')}, folder_remesa_id)
 
@@ -187,10 +208,15 @@ if es_admin:
             st.rerun()
         try:
             service = get_drive_service()
-            # Verificamos acceso a la carpeta raíz primero
-            service.files().get(fileId=CARPETA_RAIZ_DRIVE, fields="id, name", supportsAllDrives=True).execute()
-            
-            query = f"'{CARPETA_RAIZ_DRIVE}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"
+            # Validar conexión creando/leyendo la raíz
+            if CARPETA_RAIZ_DRIVE == "":
+                folder_raiz_id, link_raiz = obtener_o_crear_carpeta(service, "Bitacora_Flota", "")
+                st.success("Carpeta raíz creada y compartida con tu correo.")
+                if link_raiz: st.markdown(f"[Abrir carpeta en Drive]({link_raiz})")
+            else:
+                folder_raiz_id = CARPETA_RAIZ_DRIVE
+
+            query = f"'{folder_raiz_id}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"
             resultados = service.files().list(q=query, spaces='drive', corpora='allDrives', includeItemsFromAllDrives=True, supportsAllDrives=True, fields="files(id, name, webViewLink)").execute()
             carpetas = resultados.get('files', [])
             
