@@ -1,0 +1,26 @@
+{
+  "conductor": "CARO RODRIGUEZ",
+  "documento": "1026296507",
+  "placa": "BBC123",
+  "num_remesa": "Sev00034781",
+  "num_servicio": "234",
+  "ceco": "361",
+  "proyecto": "Para odiarte",
+  "origen": "BOGOTA",
+  "destino": "LEJOS",
+  "tipo_servicio": "URBANO",
+  "servicio_adicional": "NO",
+  "hora_add_inicio": "None",
+  "hora_add_fin": "None",
+  "km_adicionales": 0.0,
+  "kilometraje": 230.0,
+  "gps": "No capturado",
+  "hora_envio": "20:54:35",
+  "fecha_envio": "2026-12-06",
+  "_tipo": "RCN",
+  "_subcarpeta": "REMESA_Sev00034781",
+  "_enviado_en": "2026-12-07T01:54:37",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/RCN/REMESA_Sev00034781/20261207_015435_CARO_RODRIGUEZ_1.jpg"
+  ]
+}
