@@ -115,17 +115,16 @@ def obtener_datos_tiempo_real():
 # ==========================================
 # INICIALIZACIÓN SEGURA DE VARIABLES DE SESIÓN
 # ==========================================
-# Esto evita el KeyError
 if "es_admin" not in st.session_state: st.session_state.es_admin = False
 if "rol" not in st.session_state: st.session_state.rol = None
 if "doc_actual" not in st.session_state:
-    # Si la URL tiene un doc, lo guardamos
     query_params = st.query_params
     st.session_state.doc_actual = query_params.get("doc", None)
 
-def guardar_sesion(doc):
+def guardar_sesion(doc, rol):
     st.query_params["doc"] = doc
     st.session_state.doc_actual = doc
+    st.session_state.rol = rol
 
 def cerrar_sesion():
     st.query_params.clear()
@@ -148,8 +147,6 @@ st.markdown("""
     .stButton button { width: 100%; background-color: #1e3a8a; color: white; border-radius: 8px; padding: 12px; font-weight: 600; font-size: 16px; transition: all 0.3s ease; border: none; }
     .stButton button:hover { background-color: #2563eb; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3); }
     div[data-testid="stForm"] { background-color: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); border: 1px solid #e2e8f0; }
-    
-    /* Ocultar la barra lateral por defecto */
     [data-testid="stSidebar"] { display: none; }
     </style>
 """, unsafe_allow_html=True)
@@ -167,45 +164,47 @@ lista_placas = obtener_lista_config("config/placas.json") or ["ABC123"]
 tab_acceso, tab_rcn, tab_multi, tab_admin = st.tabs(["👤 Acceso / Login", "🚏 RCN", "🚚 Multi-Cliente", "⚙️ Administrador"])
 
 # ==========================================
-# PESTAÑA 1: ACCESO / LOGIN
+# PESTAÑA 1: ACCESO / LOGIN (PRIMERO CÉDULA, LUEGO PERFIL)
 # ==========================================
 with tab_acceso:
     st.markdown("<h3 style='text-align: center;'>Bienvenido a la Bitácora</h3>", unsafe_allow_html=True)
     
     if st.session_state.get("doc_actual") and st.session_state.get("rol"):
-        st.success(f"Sesión activa: **{st.session_state.doc_actual}**")
+        st.success(f"Sesión activa: **{st.session_state.doc_actual}** (Perfil: {st.session_state.rol.upper()})")
         if st.button("Cerrar Sesión y Nuevo Registro", type="primary"):
             cerrar_sesion()
     else:
-        st.info("Selecciona tu perfil e ingresa tu cédula para comenzar.")
-        
-        perfil = st.selectbox("Seleccione su Perfil", ["Seleccione...", "Coordinador RCN", "Coordinador Multi-Cliente"])
+        st.info("Ingresa tu número de cédula y selecciona tu perfil para comenzar.")
         
         with st.form("form_login"):
-            doc_input = st.text_input("Número de Cédula")
-            submit = st.form_submit_button("▶️ Ingresar")
+            # ORDEN CORREGIDO: Primero la cédula
+            doc_input = st.text_input("1. Número de Cédula")
+            # Luego el perfil
+            perfil = st.selectbox("2. Seleccione su Perfil", ["Seleccione...", "Coordinador RCN", "Coordinador Multi-Cliente"])
+            
+            submit = st.form_submit_button("▶️ Ingresar al Sistema")
             
             if submit:
-                if perfil == "Seleccione...":
-                    st.error("Por favor, selecciona un perfil primero.")
-                elif doc_input:
+                if not doc_input:
+                    st.warning("Por favor, ingresa tu cédula.")
+                elif perfil == "Seleccione...":
+                    st.error("Por favor, selecciona un perfil.")
+                else:
                     c_name = next((c["nombre"] for c in lista_conductores if c["documento"] == doc_input.strip()), None)
                     if c_name:
-                        st.session_state.doc_actual = doc_input
-                        st.session_state.rol = "rcn" if perfil == "Coordinador RCN" else "multi"
-                        st.query_params["doc"] = doc_input
+                        rol_asignado = "rcn" if perfil == "Coordinador RCN" else "multi"
+                        guardar_sesion(doc_input, rol_asignado)
+                        # Forzamos la recarga para que se actualice la vista
                         st.rerun()
                     else:
                         st.error("❌ Cédula no encontrada. Contacte al administrador.")
-                else:
-                    st.warning("Por favor, ingresa tu cédula.")
 
 # ==========================================
 # PESTAÑA 2: RCN
 # ==========================================
 with tab_rcn:
     if not (st.session_state.get("doc_actual") and st.session_state.get("rol") == "rcn"):
-        st.info("👈 Por favor, inicia sesión en la pestaña 'Acceso' con tu perfil RCN.")
+        st.warning("⚠️ Acceso restringido. Por favor, inicia sesión en la pestaña 'Acceso / Login' con tu perfil RCN.")
     else:
         coords_gps = obtener_datos_tiempo_real()
         conductor = next((c["nombre"] for c in lista_conductores if c["documento"] == st.session_state.doc_actual.strip()), "Desconocido")
@@ -313,7 +312,7 @@ with tab_rcn:
 # ==========================================
 with tab_multi:
     if not (st.session_state.get("doc_actual") and st.session_state.get("rol") == "multi"):
-        st.info("👈 Por favor, inicia sesión en la pestaña 'Acceso' con tu perfil Multi-Cliente.")
+        st.warning("⚠️ Acceso restringido. Por favor, inicia sesión en la pestaña 'Acceso / Login' con tu perfil Multi-Cliente.")
     else:
         coords_gps = obtener_datos_tiempo_real()
         conductor = next((c["nombre"] for c in lista_conductores if c["documento"] == st.session_state.doc_actual.strip()), "Desconocido")
