@@ -1,0 +1,15 @@
+{
+  "conductor": "DAVID",
+  "documento": "1015454482",
+  "placa": "BBC123",
+  "sugerencias": "No hay",
+  "gps": "No capturado",
+  "hora_envio": "00:15:03",
+  "fecha_envio": "2026-12-07",
+  "_tipo": "RCN",
+  "_subcarpeta": "REMESA_153738",
+  "_enviado_en": "2026-12-07T05:15:05",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/RCN/REMESA_153738/20261207_051503_DAVID_1.jpg"
+  ]
+}
