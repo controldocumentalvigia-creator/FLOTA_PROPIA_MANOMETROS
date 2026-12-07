@@ -1,0 +1,28 @@
+{
+  "conductor": "DAVID",
+  "documento": "1015454482",
+  "placa": "RAYO123",
+  "num_remesa": "741",
+  "num_servicio": "741",
+  "ceco": "741",
+  "proyecto": "rgh",
+  "origen": "WER",
+  "destino": "SDF",
+  "tipo_servicio": "PERIFERIA",
+  "km_tipo_inicio": 0.0,
+  "km_tipo_fin": 0.0,
+  "servicio_adicional": "SI",
+  "hora_add_inicio": "04:35:00",
+  "hora_add_fin": "04:35:00",
+  "km_add_inicio": 0.0,
+  "km_add_fin": 0.0,
+  "gps": "No capturado",
+  "hora_envio": "23:36:31",
+  "fecha_envio": "2026-12-06",
+  "_tipo": "RCN",
+  "_subcarpeta": "REMESA_741",
+  "_enviado_en": "2026-12-07T04:36:33",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/RCN/REMESA_741/20261207_043632_DAVID_1.jpg"
+  ]
+}
