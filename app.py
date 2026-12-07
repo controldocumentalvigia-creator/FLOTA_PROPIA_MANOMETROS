@@ -197,9 +197,8 @@ if not st.session_state.get("doc_actual"):
             
             st.markdown("### 📊 Panel de Control")
             
-            # NUEVO: Botón para forzar la actualización de datos
             if st.button("🔄 Actualizar Datos desde GitHub", type="secondary"):
-                st.cache_data.clear() # Limpia la caché
+                st.cache_data.clear()
                 st.rerun()
 
             tab_analisis, tab_descargas, tab_listas = st.tabs(["📈 Análisis y Fatiga", "📥 Descargar Soportes", "⚙️ Administrar Listas"])
@@ -229,7 +228,7 @@ if not st.session_state.get("doc_actual"):
                         t_fin = p5.iloc[0]['datetime']
                         
                         horas_jornada = (t_fin - t_ini).total_seconds() / 3600
-                        gps = p2.iloc[0].get('gps', 'No capturado')
+                        gps = p2.iloc[0].get('gps', 'No capturado') # Capturamos el GPS
 
                         ciclos.append({
                             "Conductor": p2.iloc[0]['conductor'],
@@ -237,7 +236,8 @@ if not st.session_state.get("doc_actual"):
                             "KM_Totales": round(km_fin - km_ini, 2),
                             "Horas_Jornada": round(horas_jornada, 2),
                             "Alerta_Fatiga": "⚠️ EXCEDE 12 HORAS" if horas_jornada > 12 else "OK",
-                            "GPS (Lat,Lon)": gps
+                            "GPS": gps,
+                            "Link Mapa": f"https://www.google.com/maps?q={gps}" if gps != "No capturado" else "Sin GPS"
                         })
                     
                     if not ciclos:
@@ -246,7 +246,15 @@ if not st.session_state.get("doc_actual"):
                         df_ciclos = pd.DataFrame(ciclos)
                         def resaltar_fatiga(val):
                             return 'background-color: #fee2e2; color: #991b1b; font-weight: bold;' if val == "⚠️ EXCEDE 12 HORAS" else ''
-                        st.dataframe(df_ciclos.style.map(resaltar_fatiga, subset=['Alerta_Fatiga']), use_container_width=True)
+                        
+                        # Mostramos la tabla con el Link del Mapa
+                        st.dataframe(
+                            df_ciclos.style.map(resaltar_fatiga, subset=['Alerta_Fatiga']), 
+                            use_container_width=True,
+                            column_config={
+                                "Link Mapa": st.column_config.LinkColumn("Ver en Google Maps")
+                            }
+                        )
 
             with tab_descargas:
                 st.subheader("Descargar Soportes por Remesa")
@@ -345,6 +353,7 @@ else:
 
     def procesar_envio(tipo_servicio, datos, archivos, subcarpeta):
         try:
+            # AQUÍ ASEGURAMOS QUE EL GPS SE GUARDE EN EL JSON
             datos["gps"] = coords_gps
             datos["hora_envio"] = obtener_hora_colombia().strftime("%H:%M:%S")
             datos["fecha_envio"] = obtener_hora_colombia().strftime("%Y-%m-%d")
