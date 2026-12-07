@@ -1,0 +1,28 @@
+{
+  "conductor": "CARO RODRIGUEZ",
+  "documento": "1026296507",
+  "placa": "RAYO123",
+  "num_remesa": "12346",
+  "num_servicio": "456798",
+  "ceco": "123456798",
+  "proyecto": "dfgertyu",
+  "origen": "BOGOTA",
+  "destino": "COTA",
+  "tipo_servicio": "URBANO",
+  "km_tipo_inicio": 0.0,
+  "km_tipo_fin": 0.0,
+  "servicio_adicional": "SI",
+  "hora_add_inicio": "04:28:00",
+  "hora_add_fin": "04:28:00",
+  "km_add_inicio": 0.0,
+  "km_add_fin": 0.0,
+  "gps": "No capturado",
+  "hora_envio": "23:31:43",
+  "fecha_envio": "2026-12-06",
+  "_tipo": "RCN",
+  "_subcarpeta": "REMESA_12346",
+  "_enviado_en": "2026-12-07T04:31:45",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/RCN/REMESA_12346/20261207_043143_CARO_RODRIGUEZ_1.jpg"
+  ]
+}
