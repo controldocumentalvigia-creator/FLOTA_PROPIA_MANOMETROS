@@ -360,62 +360,62 @@ else:
             tabs_rcn = st.tabs(["1. Inicio RCN", "2. Fin RCN"])
             
             with tabs_rcn[0]:
-                with st.form("form_rcn_inicio"):
-                    st.markdown("#### Datos Generales")
-                    c1, c2 = st.columns(2)
-                    num_remesa = c1.text_input("N° de Remesa *")
-                    num_servicio = c2.text_input("N° de Servicio *")
-                    placa = st.selectbox("Placa del Vehículo *", lista_placas)
-                    
-                    st.markdown("---")
-                    st.markdown("#### Ruta y Proyecto")
-                    ceco = st.text_input("CeCo *")
-                    proyecto = st.text_input("Nombre del Proyecto *")
-                    col_o, col_d = st.columns(2)
-                    origen = col_o.text_input("Origen *").upper()
-                    destino = col_d.text_input("Destino *").upper()
-                    
-                    # CAMBIO 1: Quitar "AMBOS" y agregar kilómetros
-                    tipo_servicio = st.selectbox("Tipo de Servicio", ["URBANO", "PERIFERIA"])
-                    if tipo_servicio in ["URBANO", "PERIFERIA"]:
-                        col_km_ini, col_km_fin = st.columns(2)
-                        km_tipo_inicio = col_km_ini.number_input("Kilometraje Inicial (Servicio) *", min_value=0.0, step=1.0)
-                        km_tipo_fin = col_km_fin.number_input("Kilometraje Final (Servicio) *", min_value=0.0, step=1.0)
-                    
-                    st.markdown("---")
-                    st.markdown("#### Servicios Adicionales")
-                    adicional = st.radio("¿Realizó Servicios Adicionales?", ["NO", "SI"], horizontal=True)
-                    
-                    # CAMBIO 2: Si es "SI", pedir kilometraje
-                    if adicional == "SI":
-                        col_ha, col_hb = st.columns(2)
-                        hora_add_inicio = col_ha.time_input("Hora Inicio Adicional")
-                        hora_add_fin = col_hb.time_input("Hora Fin Adicional")
-                        col_add_km_ini, col_add_km_fin = st.columns(2)
-                        km_add_inicio = col_add_km_ini.number_input("Kilometraje Inicial (Adicional) *", min_value=0.0, step=1.0)
-                        km_add_fin = col_add_km_fin.number_input("Kilometraje Final (Adicional) *", min_value=0.0, step=1.0)
+                # --- AQUI EMPIEZA EL CAMBIO CLAVE ---
+                st.markdown("#### Datos Generales")
+                c1, c2 = st.columns(2)
+                num_remesa = c1.text_input("N° de Remesa *", key="k_remesa")
+                num_servicio = c2.text_input("N° de Servicio *", key="k_servicio")
+                placa = st.selectbox("Placa del Vehículo *", lista_placas, key="k_placa")
+                
+                st.markdown("---")
+                st.markdown("#### Ruta y Proyecto")
+                ceco = st.text_input("CeCo *", key="k_ceco")
+                proyecto = st.text_input("Nombre del Proyecto *", key="k_proyecto")
+                col_o, col_d = st.columns(2)
+                origen = col_o.text_input("Origen *", key="k_origen").upper()
+                destino = col_d.text_input("Destino *", key="k_destino").upper()
+                
+                tipo_servicio = st.selectbox("Tipo de Servicio", ["URBANO", "PERIFERIA"], key="k_tipo")
+                if tipo_servicio in ["URBANO", "PERIFERIA"]:
+                    col_km_ini, col_km_fin = st.columns(2)
+                    km_tipo_inicio = col_km_ini.number_input("Kilometraje Inicial (Servicio) *", min_value=0.0, step=1.0, key="k_km_ini_serv")
+                    km_tipo_fin = col_km_fin.number_input("Kilometraje Final (Servicio) *", min_value=0.0, step=1.0, key="k_km_fin_serv")
+                
+                st.markdown("---")
+                st.markdown("#### Servicios Adicionales")
+                
+                # EL RADIO BUTTON ESTÁ FUERA DEL FORMULARIO PARA QUE ACTUALICE LA PANTALLA AL INSTANTE
+                adicional = st.radio("¿Realizó Servicios Adicionales?", ["NO", "SI"], horizontal=True, key="k_adicional")
+                
+                if adicional == "SI":
+                    col_ha, col_hb = st.columns(2)
+                    hora_add_inicio = col_ha.time_input("Hora Inicio Adicional", key="k_hora_add_ini")
+                    hora_add_fin = col_hb.time_input("Hora Fin Adicional", key="k_hora_add_fin")
+                    col_add_km_ini, col_add_km_fin = st.columns(2)
+                    km_add_inicio = col_add_km_ini.number_input("Kilometraje Inicial (Adicional) *", min_value=0.0, step=1.0, key="k_km_add_ini")
+                    km_add_fin = col_add_km_fin.number_input("Kilometraje Final (Adicional) *", min_value=0.0, step=1.0, key="k_km_add_fin")
+                else:
+                    hora_add_inicio, hora_add_fin, km_add_inicio, km_add_fin = None, None, 0.0, 0.0
+                
+                st.markdown("---")
+                st.markdown("#### Odómetro y Soportes")
+                foto = st.camera_input("Fotografía Planilla *", key="k_foto")
+                
+                # EL BOTÓN DE ENVIAR ESTÁ AL FINAL
+                if st.button("Registrar Salida", type="primary"):
+                    if not foto: st.error("La fotografía es obligatoria.")
                     else:
-                        hora_add_inicio, hora_add_fin, km_add_inicio, km_add_fin = None, None, 0.0, 0.0
-                    
-                    st.markdown("---")
-                    st.markdown("#### Odómetro y Soportes")
-                    # CAMBIO 3: Quitar Kilometraje Inicial de aquí
-                    foto = st.camera_input("Fotografía Planilla *")
-                    
-                    if st.form_submit_button("Registrar Salida"):
-                        if not foto: st.error("La fotografía es obligatoria.")
-                        else:
-                            datos = {
-                                "conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, 
-                                "num_remesa": num_remesa, "num_servicio": num_servicio, "ceco": ceco, "proyecto": proyecto, 
-                                "origen": origen, "destino": destino, "tipo_servicio": tipo_servicio,
-                                "km_tipo_inicio": km_tipo_inicio, "km_tipo_fin": km_tipo_fin,
-                                "servicio_adicional": adicional, "hora_add_inicio": str(hora_add_inicio), 
-                                "hora_add_fin": str(hora_add_fin), 
-                                "km_add_inicio": km_add_inicio, "km_add_fin": km_add_fin
-                            }
-                            carpeta = f"REMESA_{num_remesa}" if num_remesa else f"SERVICIO_{num_servicio}"
-                            procesar_envio("RCN", datos, [preparar_archivo(foto)], carpeta)
+                        datos = {
+                            "conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, 
+                            "num_remesa": num_remesa, "num_servicio": num_servicio, "ceco": ceco, "proyecto": proyecto, 
+                            "origen": origen, "destino": destino, "tipo_servicio": tipo_servicio,
+                            "km_tipo_inicio": km_tipo_inicio, "km_tipo_fin": km_tipo_fin,
+                            "servicio_adicional": adicional, "hora_add_inicio": str(hora_add_inicio), 
+                            "hora_add_fin": str(hora_add_fin), 
+                            "km_add_inicio": km_add_inicio, "km_add_fin": km_add_fin
+                        }
+                        carpeta = f"REMESA_{num_remesa}" if num_remesa else f"SERVICIO_{num_servicio}"
+                        procesar_envio("RCN", datos, [preparar_archivo(foto)], carpeta)
                             
             with tabs_rcn[1]:
                 with st.form("form_rcn_fin"):
