@@ -1,0 +1,21 @@
+{
+  "conductor": "DAVID",
+  "documento": "1015454482",
+  "placa": "BBC123",
+  "n_remesa": "8393725",
+  "n_orden": "63828252",
+  "n_asignado": "5282826",
+  "n_viaje": "63838282",
+  "ceco": "52728282",
+  "cliente": "SABANA RESOURCES CORP., SUCURSAL COLOMBIA",
+  "kilometraje": 0.03,
+  "gps": "No capturado",
+  "hora_envio": "00:16:13",
+  "fecha_envio": "2026-12-07",
+  "_tipo": "MULTICLIENTE",
+  "_subcarpeta": "REMESA_8393725",
+  "_enviado_en": "2026-12-07T05:16:14",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/MULTICLIENTE/REMESA_8393725/20261207_051613_DAVID_1.jpg"
+  ]
+}
