@@ -329,7 +329,6 @@ else:
         st.title("🚗 Bitácora de Servicio")
         
         if st.session_state.get("rol"):
-            # MEJORA: Botón principal para iniciar sesión
             st.markdown("<h3 style='text-align: center; color: #64748b;'>Ingresa tu cédula para comenzar</h3>", unsafe_allow_html=True)
             with st.form("login_form"):
                 doc_input = st.text_input("Número de Cédula", label_visibility="collapsed", placeholder="Escribe tu cédula aquí...")
@@ -372,7 +371,7 @@ else:
             except Exception as e:
                 st.error(f"❌ Error de conexión: {e}")
 
-        # --- FORMULARIO RCN ---
+        # --- FORMULARIO RCN (INTACTO) ---
         if st.session_state.rol == "rcn":
             st.markdown(f"<h2 style='text-align: center;'>Bitácora RCN</h2>", unsafe_allow_html=True)
             st.markdown(f"<p style='text-align: center; color: #64748b;'>Conductor: <b>{conductor}</b></p>", unsafe_allow_html=True)
@@ -410,7 +409,6 @@ else:
                     st.markdown("---")
                     st.markdown("#### Odómetro y Soportes")
                     km_inicio = st.number_input("Kilometraje Inicial *", min_value=0.0, step=1.0)
-                    # Cámara: abre la trasera por defecto en móviles
                     foto = st.camera_input("Fotografía Planilla (Cámara Trasera) *")
                     
                     if st.form_submit_button("Registrar Salida"):
@@ -447,12 +445,11 @@ else:
                             carpeta = f"REMESA_{num_remesa}" if num_remesa else f"SERVICIO_{num_servicio}"
                             procesar_envio("RCN", datos, archivos, carpeta)
                             
-                # MEJORA: Botón de siguiente registro al final del flujo
                 st.markdown("---")
                 if st.button("🔒 Finalizar y Siguiente Registro", type="primary"):
                     cerrar_sesion()
 
-        # --- FORMULARIO MULTI-CLIENTE ---
+        # --- FORMULARIO MULTI-CLIENTE (CON CAMPOS SOLICITADOS) ---
         elif st.session_state.rol == "multi":
             st.markdown(f"<h2 style='text-align: center;'>Bitácora Multi-Cliente</h2>", unsafe_allow_html=True)
             st.markdown(f"<p style='text-align: center; color: #64748b;'>Conductor: <b>{conductor}</b></p>", unsafe_allow_html=True)
@@ -463,12 +460,21 @@ else:
 
             with tabs[0]:
                 with st.form("form_multi_1"):
-                    remesa = st.text_input("N° Remesa *")
+                    st.markdown("#### Información del Viaje")
+                    
+                    # CAMPOS ACTUALIZADOS: Sin servicio, con orden, asignado, viaje
+                    num_remesa = st.text_input("N° Remesa *")
+                    num_orden = st.text_input("N° de Orden *")
+                    num_asignado = st.text_input("N° Asignado")
+                    num_viaje = st.text_input("N° de Viaje")
+                    ceco = st.text_input("Centro de Costos (CeCo) *")
+                    
                     placa = st.selectbox("Placa *", lista_placas)
                     cliente = st.selectbox("Cliente *", lista_clientes)
+                    
                     if st.form_submit_button("Guardar Datos"):
-                        st.session_state.remesa_actual = remesa
-                        st.success("Datos guardados.")
+                        st.session_state.remesa_actual = num_remesa
+                        st.success("Datos guardados. Puede continuar con el Paso 2.")
             
             with tabs[1]:
                 with st.form("form_multi_2"):
@@ -477,7 +483,12 @@ else:
                     if st.form_submit_button("Registrar Salida"):
                         if not foto: st.error("La fotografía es obligatoria.")
                         else:
-                            datos = {"conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, "n_remesa": st.session_state.remesa_actual, "kilometraje": km, "cliente": cliente}
+                            datos = {
+                                "conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, 
+                                "n_remesa": st.session_state.remesa_actual, "n_orden": num_orden, 
+                                "n_asignado": num_asignado, "n_viaje": num_viaje, 
+                                "ceco": ceco, "cliente": cliente, "kilometraje": km
+                            }
                             procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto)], f"REMESA_{st.session_state.remesa_actual}")
 
             with tabs[2]:
@@ -487,7 +498,12 @@ else:
                     if st.form_submit_button("Iniciar Servicio"):
                         if not foto3: st.error("La fotografía es obligatoria.")
                         else:
-                            datos = {"conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, "n_remesa": st.session_state.remesa_actual, "kilometraje": km3, "cliente": cliente}
+                            datos = {
+                                "conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, 
+                                "n_remesa": st.session_state.remesa_actual, "n_orden": num_orden, 
+                                "n_asignado": num_asignado, "n_viaje": num_viaje, 
+                                "ceco": ceco, "cliente": cliente, "kilometraje": km3
+                            }
                             procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto3)], f"REMESA_{st.session_state.remesa_actual}")
 
             with tabs[3]:
@@ -501,7 +517,12 @@ else:
                     if st.form_submit_button("Finalizar Servicio"):
                         if not foto_odo or not pdf: st.error("Todos los archivos son obligatorios.")
                         else:
-                            datos = {"conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, "n_remesa": st.session_state.remesa_actual, "kilometraje": km4, "cliente": cliente}
+                            datos = {
+                                "conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, 
+                                "n_remesa": st.session_state.remesa_actual, "n_orden": num_orden, 
+                                "n_asignado": num_asignado, "n_viaje": num_viaje, 
+                                "ceco": ceco, "cliente": cliente, "kilometraje": km4
+                            }
                             procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto_odo), preparar_archivo(pdf)], f"REMESA_{st.session_state.remesa_actual}")
 
             with tabs[4]:
@@ -511,10 +532,14 @@ else:
                     if st.form_submit_button("Cerrar Jornada"):
                         if not foto5: st.error("La fotografía es obligatoria.")
                         else:
-                            datos = {"conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, "n_remesa": st.session_state.remesa_actual, "kilometraje": km5, "cliente": cliente}
+                            datos = {
+                                "conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, 
+                                "n_remesa": st.session_state.remesa_actual, "n_orden": num_orden, 
+                                "n_asignado": num_asignado, "n_viaje": num_viaje, 
+                                "ceco": ceco, "cliente": cliente, "kilometraje": km5
+                            }
                             procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto5)], f"REMESA_{st.session_state.remesa_actual}")
                 
-                # MEJORA: Botón de siguiente registro al final del flujo
                 st.markdown("---")
                 if st.button("🔒 Finalizar y Siguiente Registro", type="primary"):
                     cerrar_sesion()
