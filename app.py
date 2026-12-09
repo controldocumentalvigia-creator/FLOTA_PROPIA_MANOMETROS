@@ -356,6 +356,9 @@ else:
             st.markdown(f"<p style='text-align: center; color: #64748b;'>Conductor: <b>{conductor}</b></p>", unsafe_allow_html=True)
             st.markdown(f"<p style='text-align: center; color: #64748b;'>Hora: {obtener_hora_colombia().strftime('%H:%M:%S')}</p>", unsafe_allow_html=True)
             
+            tabs_rcn = st.tabs(["1. Inicio RCN", "2. Fin RCN"])
+            
+            with tabs_rcn[0]:
                 st.markdown("#### Datos Generales")
                 c1, c2 = st.columns(2)
                 num_remesa = c1.text_input("N° de Remesa *", key="k_remesa")
