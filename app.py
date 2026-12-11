@@ -23,7 +23,7 @@ def _repo():
     return g.get_repo(st.secrets["GITHUB_REPO"])
 
 # ==========================================
-# PERSISTENCIA DE SESIÓN
+# PERSISTENCIA DE SESIÓN (LOCAL STORAGE)
 # ==========================================
 def guardar_sesion_local(doc, paso, remesa):
     val = f"{doc}|{paso}|{remesa}"
@@ -92,6 +92,8 @@ def guardar_envio_github(tipo_servicio, datos, archivos, subcarpeta):
         except Exception as e:
             st.error(f"Error subiendo archivo: {e}")
 
+    # INYECTAMOS LA REMESA EN EL JSON PARA QUE EL ADMIN LA ENCUENTRE
+    datos["n_remesa"] = subcarpeta.replace("REMESA_", "")
     datos["_tipo"] = tipo_servicio
     datos["_subcarpeta"] = subcarpeta
     datos["_enviado_en"] = datetime.now().isoformat(timespec="seconds")
