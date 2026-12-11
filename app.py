@@ -279,15 +279,16 @@ elif st.session_state.get("es_admin"):
         df_raw = obtener_todos_los_datos()
         
         if df_raw.empty:
-            st.warning("Aún no hay registros para mostrar.")
+            st.warning("Aún no hay registros para mostrar. Realiza un ciclo completo primero.")
         else:
-            df_raw['datetime'] = pd.to_datetime(df_raw['fecha_envio'] + ' ' + df_raw['hora_envio'])
+            df_raw['datetime'] = pd.to_datetime(df_raw['fecha_envio'] + ' ' + df_raw['hora_envio'], errors='coerce')
             df_raw['kilometraje'] = pd.to_numeric(df_raw['kilometraje'], errors='coerce')
-            df_raw['id_ciclo'] = df_raw.get('n_remesa', 'SIN_REMESA').astype(str)
+            df_raw['n_remesa'] = df_raw['n_remesa'].astype(str).str.strip()
             
             informes = []
-            for id_ciclo, group in df_raw.groupby('id_ciclo'):
+            for id_ciclo, group in df_raw.groupby('n_remesa'):
                 group = group.sort_values('datetime')
+                
                 p2 = group[group['_tipo'] == 'inicio_operativo']
                 p3 = group[group['_tipo'] == 'inicio_servicio']
                 p4 = group[group['_tipo'] == 'fin_servicio']
@@ -303,17 +304,17 @@ elif st.session_state.get("es_admin"):
                 km_ini_serv = p3.iloc[0]['kilometraje'] if not p3.empty else km_ini_op
                 km_fin_serv = p4.iloc[0]['kilometraje'] if not p4.empty else km_ini_serv
                 
-                total_km_op = km_fin_op - km_ini_op
-                total_km_serv = km_fin_serv - km_ini_serv
-                total_horas = (t_fin_op - t_ini_op).total_seconds() / 3600
+                total_km_op = km_fin_op - km_ini_op if pd.notna(km_ini_op) and pd.notna(km_fin_op) else 0
+                total_km_serv = km_fin_serv - km_ini_serv if pd.notna(km_ini_serv) and pd.notna(km_fin_serv) else 0
+                total_horas = (t_fin_op - t_ini_op).total_seconds() / 3600 if pd.notna(t_ini_op) and pd.notna(t_fin_op) else 0
                 
                 primer_registro = group.iloc[0]
                 
                 informes.append({
-                    "Fecha Servicio": primer_registro['fecha_envio'],
-                    "Conductor": primer_registro['conductor'],
-                    "Placa": primer_registro['placa'],
-                    "Remesa": primer_registro.get('n_remesa', 'N/A'),
+                    "Fecha Servicio": primer_registro.get('fecha_envio', 'N/A'),
+                    "Conductor": primer_registro.get('conductor', 'N/A'),
+                    "Placa": primer_registro.get('placa', 'N/A'),
+                    "Remesa": id_ciclo,
                     "N° Servicio": primer_registro.get('num_servicio', 'N/A'),
                     "N° Orden": primer_registro.get('n_orden', 'N/A'),
                     "CeCo": primer_registro.get('ceco', 'N/A'),
@@ -321,8 +322,8 @@ elif st.session_state.get("es_admin"):
                     "Km Inicio Serv": km_ini_serv,
                     "Km Fin Serv": km_fin_serv,
                     "Km Fin Op": km_fin_op,
-                    "Hora Inicio Op": t_ini_op.strftime('%H:%M:%S'),
-                    "Hora Fin Op": t_fin_op.strftime('%H:%M:%S'),
+                    "Hora Inicio Op": t_ini_op.strftime('%H:%M:%S') if pd.notna(t_ini_op) else 'N/A',
+                    "Hora Fin Op": t_fin_op.strftime('%H:%M:%S') if pd.notna(t_fin_op) else 'N/A',
                     "Total KMs Operativos": total_km_op,
                     "Total KMs Servicio": total_km_serv,
                     "Total Horas": round(total_horas, 2),
@@ -330,7 +331,7 @@ elif st.session_state.get("es_admin"):
                 })
                 
             if not informes:
-                st.warning("No se encontraron ciclos completos (Revisa que la Remesa esté en todos los pasos).")
+                st.warning("No se encontraron ciclos completos. Asegúrate de haber completado los 5 pasos del mismo viaje.")
             else:
                 df_informes = pd.DataFrame(informes)
                 
@@ -510,7 +511,6 @@ elif st.session_state.get("doc_actual"):
                 cliente_sel = st.selectbox("Cliente *", lista_clientes)
                 
                 if st.form_submit_button("Guardar Datos y Continuar"):
-                    # CORRECCIÓN: Guardamos las llaves exactas
                     st.session_state.datos_viaje = {
                         "n_remesa": num_remesa,
                         "n_orden": num_orden,
@@ -533,11 +533,7 @@ elif st.session_state.get("doc_actual"):
                     if not foto: st.error("La fotografía es obligatoria.")
                     else:
                         datos = st.session_state.datos_viaje.copy()
-                        datos.update({
-                            "conductor": conductor, 
-                            "documento": st.session_state.doc_actual, 
-                            "kilometraje": km
-                        })
+                        datos.update({"conductor": conductor, "documento": st.session_state.doc_actual, "kilometraje": km})
                         procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto)], f"REMESA_{datos.get('n_remesa', 'SIN_REMESA')}")
                         st.session_state.paso_actual = 2
                         guardar_sesion_local(st.session_state.doc_actual, 2, datos.get('n_remesa', ''))
@@ -552,11 +548,7 @@ elif st.session_state.get("doc_actual"):
                     if not foto3: st.error("La fotografía es obligatoria.")
                     else:
                         datos = st.session_state.datos_viaje.copy()
-                        datos.update({
-                            "conductor": conductor, 
-                            "documento": st.session_state.doc_actual, 
-                            "kilometraje": km3
-                        })
+                        datos.update({"conductor": conductor, "documento": st.session_state.doc_actual, "kilometraje": km3})
                         procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto3)], f"REMESA_{datos.get('n_remesa', 'SIN_REMESA')}")
                         st.session_state.paso_actual = 3
                         guardar_sesion_local(st.session_state.doc_actual, 3, datos.get('n_remesa', ''))
@@ -574,11 +566,7 @@ elif st.session_state.get("doc_actual"):
                     if not foto_odo or not pdf: st.error("Todos los archivos son obligatorios.")
                     else:
                         datos = st.session_state.datos_viaje.copy()
-                        datos.update({
-                            "conductor": conductor, 
-                            "documento": st.session_state.doc_actual, 
-                            "kilometraje": km4
-                        })
+                        datos.update({"conductor": conductor, "documento": st.session_state.doc_actual, "kilometraje": km4})
                         procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto_odo), preparar_archivo(pdf)], f"REMESA_{datos.get('n_remesa', 'SIN_REMESA')}")
                         st.session_state.paso_actual = 4
                         guardar_sesion_local(st.session_state.doc_actual, 4, datos.get('n_remesa', ''))
@@ -593,11 +581,7 @@ elif st.session_state.get("doc_actual"):
                     if not foto5: st.error("La fotografía es obligatoria.")
                     else:
                         datos = st.session_state.datos_viaje.copy()
-                        datos.update({
-                            "conductor": conductor, 
-                            "documento": st.session_state.doc_actual, 
-                            "kilometraje": km5
-                        })
+                        datos.update({"conductor": conductor, "documento": st.session_state.doc_actual, "kilometraje": km5})
                         procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto5)], f"REMESA_{datos.get('n_remesa', 'SIN_REMESA')}")
                         st.session_state.paso_actual = 5
                         guardar_sesion_local(st.session_state.doc_actual, 5, datos.get('n_remesa', ''))
