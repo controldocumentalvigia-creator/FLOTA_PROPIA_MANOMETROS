@@ -4,3 +4,4 @@ openpyxl
 Pillow
 pytz
 PyGithub
+streamlit-js-eval
