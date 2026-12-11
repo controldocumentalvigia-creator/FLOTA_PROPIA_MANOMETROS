@@ -25,7 +25,6 @@ def _repo():
 # ==========================================
 # PERSISTENCIA DE SESIÓN (LOCAL STORAGE)
 # ==========================================
-# Guarda la sesión en el navegador para que no se pierda al recargar
 def guardar_sesion_local(doc, paso, remesa):
     val = f"{doc}|{paso}|{remesa}"
     streamlit_js_eval(js_expressions=f"localStorage.setItem('vse_session', '{val}')", key="save_session")
@@ -161,13 +160,12 @@ if "paso_actual" not in st.session_state: st.session_state.paso_actual = 0
 if "datos_viaje" not in st.session_state: st.session_state.datos_viaje = {}
 if "doc_actual" not in st.session_state: st.session_state.doc_actual = None
 
-# Al iniciar, intentamos recuperar la sesión del navegador
 if st.session_state.doc_actual is None:
     doc_guardado, paso_guardado, remesa_guardada = leer_sesion_local()
     if doc_guardado:
         st.session_state.doc_actual = doc_guardado
         st.session_state.paso_actual = paso_guardado
-        st.session_state.datos_viaje = {"remesa": remesa_guardada}
+        st.session_state.datos_viaje = {"n_remesa": remesa_guardada}
 
 def guardar_sesion(doc):
     st.session_state.doc_actual = doc
@@ -332,7 +330,7 @@ elif st.session_state.get("es_admin"):
                 })
                 
             if not informes:
-                st.warning("No se encontraron ciclos completos.")
+                st.warning("No se encontraron ciclos completos (Revisa que la Remesa esté en todos los pasos).")
             else:
                 df_informes = pd.DataFrame(informes)
                 
@@ -512,6 +510,7 @@ elif st.session_state.get("doc_actual"):
                 cliente_sel = st.selectbox("Cliente *", lista_clientes)
                 
                 if st.form_submit_button("Guardar Datos y Continuar"):
+                    # CORRECCIÓN: Guardamos las llaves exactas
                     st.session_state.datos_viaje = {
                         "n_remesa": num_remesa,
                         "n_orden": num_orden,
