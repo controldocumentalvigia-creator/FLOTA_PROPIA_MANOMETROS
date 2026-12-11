@@ -23,7 +23,7 @@ def _repo():
     return g.get_repo(st.secrets["GITHUB_REPO"])
 
 # ==========================================
-# PERSISTENCIA DE SESIÓN (LOCAL STORAGE)
+# PERSISTENCIA DE SESIÓN
 # ==========================================
 def guardar_sesion_local(doc, paso, remesa):
     val = f"{doc}|{paso}|{remesa}"
