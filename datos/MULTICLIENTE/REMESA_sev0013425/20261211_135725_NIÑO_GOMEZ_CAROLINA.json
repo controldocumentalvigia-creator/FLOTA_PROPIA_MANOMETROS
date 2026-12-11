@@ -1,0 +1,21 @@
+{
+  "n_remesa": "sev0013425",
+  "n_orden": "564",
+  "n_asignado": "0",
+  "n_viaje": "0",
+  "ceco": "6789",
+  "placa": "BBC123",
+  "cliente": "CEMEX COLOMBIA S.A.",
+  "conductor": "NIÑO GOMEZ CAROLINA",
+  "documento": "52357788",
+  "kilometraje": 987.0,
+  "gps": "Buscando GPS...",
+  "hora_envio": "08:57:25",
+  "fecha_envio": "2026-12-11",
+  "_tipo": "MULTICLIENTE",
+  "_subcarpeta": "REMESA_sev0013425",
+  "_enviado_en": "2026-12-11T13:57:27",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/MULTICLIENTE/REMESA_sev0013425/20261211_135725_NIÑO_GOMEZ_CAROLINA_1.jpg"
+  ]
+}
