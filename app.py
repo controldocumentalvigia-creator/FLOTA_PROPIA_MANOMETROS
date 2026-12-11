@@ -87,22 +87,17 @@ def guardar_envio_github(tipo_servicio, datos, archivos, subcarpeta):
     except Exception as e:
         raise Exception(f"Error guardando JSON: {e}")
 
-# CORRECCIÓN FINAL DEL BORRADO
 def borrar_carpeta_github(tipo_servicio, remesa):
     repo = _repo()
-    
-    # Borrar archivos físicos
     try:
         ruta = f"archivos/{tipo_servicio}/{remesa}"
         contenidos = repo.get_contents(ruta)
         for archivo in contenidos:
             repo.delete_file(archivo.path, f"Eliminar {archivo.name}", archivo.sha, branch="main")
     except Exception as e:
-        # Si la carpeta no existe, no pasa nada
         if "Not Found" not in str(e):
             st.error(f"Error al borrar archivos: {e}")
 
-    # Borrar archivos JSON
     try:
         ruta_datos = f"datos/{tipo_servicio}/{remesa}"
         contenidos = repo.get_contents(ruta_datos)
@@ -158,19 +153,25 @@ def cerrar_sesion():
     st.rerun()
 
 # ==========================================
-# ESTILOS Y HEADER
+# ESTILOS, HEADER Y TARJETAS
 # ==========================================
 st.set_page_config(page_title="Vigía Multi-Cliente", page_icon="🚚", layout="wide")
 st.markdown("""
     <style>
     .stApp { background-color: #f4f7f6; }
     h1, h2, h3 { color: #1a365d; font-weight: 700; }
-    .card-container {
-        background-color: white; padding: 30px; border-radius: 15px;
-        box-shadow: 0 8px 16px rgba(0,0,0,0.1); border-top: 5px solid #1e3a8a;
-        text-align: center; height: 100%;
+    
+    /* Estilo de Tarjetas usando st.container */
+    [data-testid="stVerticalBlock"] > [style*="flex-direction: column;"] > [data-testid="stVerticalBlock"] {
+        background-color: white;
+        padding: 25px;
+        border-radius: 15px;
+        box-shadow: 0 8px 16px rgba(0,0,0,0.08);
+        border-top: 6px solid #1e3a8a;
     }
-    .card-title { color: #1a365d; font-size: 24px; font-weight: 800; margin-bottom: 20px; }
+
+    .card-title { color: #1a365d; font-size: 22px; font-weight: 800; margin-bottom: 15px; text-align: center; }
+    
     .stButton button { 
         background-color: #1e3a8a; color: white; border-radius: 8px; 
         padding: 12px; font-weight: 600; font-size: 16px; width: 100%; 
@@ -216,35 +217,33 @@ if not st.session_state.get("doc_actual") and not st.session_state.get("es_admin
     col1, col2 = st.columns(2, gap="large")
     
     with col1:
-        st.markdown('<div class="card-container">', unsafe_allow_html=True)
-        st.markdown('<div class="card-title">👨‍✈️ ZONA CONDUCTOR</div>', unsafe_allow_html=True)
-        with st.form("form_login_conductor"):
-            doc_input = st.text_input("Ingresa tu Cédula", placeholder="Ej: 10203040")
-            if st.form_submit_button("▶️ Ingresar a la Bitácora"):
-                if doc_input:
-                    c_name = next((c["nombre"] for c in lista_conductores if c["documento"] == doc_input.strip()), None)
-                    if c_name:
-                        guardar_sesion(doc_input)
-                        st.session_state.paso_actual = 0
-                        st.rerun()
+        with st.container():
+            st.markdown('<div class="card-title">👨‍✈️ ZONA CONDUCTOR</div>', unsafe_allow_html=True)
+            with st.form("form_login_conductor"):
+                doc_input = st.text_input("Ingresa tu Cédula", placeholder="Ej: 10203040")
+                if st.form_submit_button("▶️ Ingresar a la Bitácora"):
+                    if doc_input:
+                        c_name = next((c["nombre"] for c in lista_conductores if c["documento"] == doc_input.strip()), None)
+                        if c_name:
+                            guardar_sesion(doc_input)
+                            st.session_state.paso_actual = 0
+                            st.rerun()
+                        else:
+                            st.error("❌ Cédula no encontrada.")
                     else:
-                        st.error("❌ Cédula no encontrada.")
-                else:
-                    st.warning("Por favor, ingresa tu cédula.")
-        st.markdown('</div>', unsafe_allow_html=True)
+                        st.warning("Por favor, ingresa tu cédula.")
     
     with col2:
-        st.markdown('<div class="card-container">', unsafe_allow_html=True)
-        st.markdown('<div class="card-title">👑 ZONA ADMINISTRADOR</div>', unsafe_allow_html=True)
-        with st.form("form_login_admin"):
-            password = st.text_input("Contraseña", type="password", placeholder="Contraseña de Admin")
-            if st.form_submit_button("🔑 Entrar como Administrador"):
-                if password == "admin123":
-                    st.session_state.es_admin = True
-                    st.rerun()
-                else:
-                    st.error("Contraseña incorrecta")
-        st.markdown('</div>', unsafe_allow_html=True)
+        with st.container():
+            st.markdown('<div class="card-title">👑 ZONA ADMINISTRADOR</div>', unsafe_allow_html=True)
+            with st.form("form_login_admin"):
+                password = st.text_input("Contraseña", type="password", placeholder="Contraseña de Admin")
+                if st.form_submit_button("🔑 Entrar como Administrador"):
+                    if password == "admin123":
+                        st.session_state.es_admin = True
+                        st.rerun()
+                    else:
+                        st.error("Contraseña incorrecta")
 
 # ==========================================
 # 2. VISTA ADMINISTRADOR
