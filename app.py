@@ -7,6 +7,7 @@ import json
 import pandas as pd
 import pytz
 import zipfile
+import base64
 from github import Github
 
 # ==========================================
@@ -21,7 +22,7 @@ def _repo():
     return g.get_repo(st.secrets["GITHUB_REPO"])
 
 # ==========================================
-# FUNCIONES DE GITHUB
+# FUNCIONES DE GITHUB (GUARDAR Y LEER)
 # ==========================================
 @st.cache_data(ttl=10)
 def obtener_lista_config(ruta_archivo):
@@ -113,6 +114,7 @@ if "es_admin" not in st.session_state: st.session_state.es_admin = False
 if "doc_actual" not in st.session_state:
     query_params = st.query_params
     st.session_state.doc_actual = query_params.get("doc", None)
+if "paso_actual" not in st.session_state: st.session_state.paso_actual = 0
 
 def guardar_sesion(doc):
     st.query_params["doc"] = doc
@@ -124,7 +126,7 @@ def cerrar_sesion():
     st.rerun()
 
 # ==========================================
-# ESTILOS
+# ESTILOS Y HEADER PROFESIONAL
 # ==========================================
 st.set_page_config(page_title="Vigía Multi-Cliente", page_icon="🚚", layout="wide")
 st.markdown("""
@@ -137,9 +139,29 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-try:
-    st.image("logo.png", width=200)
-except:
+def get_image_base64(path):
+    try:
+        with open(path, "rb") as f:
+            return base64.b64encode(f.read()).decode()
+    except:
+        return ""
+
+logo_b64 = get_image_base64("logo.png")
+
+if logo_b64:
+    st.markdown(
+        f"""
+        <div style="display: flex; align-items: center; gap: 20px; background-color: white; padding: 15px 25px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 20px; border-left: 6px solid #1e3a8a;">
+            <img src="data:image/png;base64,{logo_b64}" style="width: 180px; height: auto; object-fit: contain;">
+            <div>
+                <h2 style="margin: 0; color: #1a365d; font-size: 24px; font-weight: 800;">Bitácora Multi-Cliente</h2>
+                <p style="margin: 5px 0 0 0; color: #64748b; font-size: 14px;">Sistema de Gestión Operativa · Vigía Servicio Especial</p>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+else:
     st.markdown("### 🛡️ VIGÍA MULTI-CLIENTE")
 
 lista_conductores = obtener_lista_config("config/conductores.json")
@@ -147,28 +169,29 @@ lista_clientes = obtener_lista_config("config/clientes.json") or ["VIGIA", "RCN"
 lista_placas = obtener_lista_config("config/placas.json") or ["ABC123"]
 
 # ==========================================
-# VISTA LOGIN / ADMIN
+# VISTA CONDUCTOR (SI NO HAY SESIÓN)
 # ==========================================
 if not st.session_state.get("doc_actual"):
-    tab_acceso, tab_admin = st.tabs(["👤 Acceso Multi-Cliente", "⚙️ Administrador"])
+    tab_acceso, tab_admin = st.tabs(["👤 Acceso / Login", "⚙️ Administrador"])
     
     # --- PESTAÑA DE LOGIN ---
     with tab_acceso:
-        st.markdown("<h3 style='text-align: center;'>Bitácora Multi-Cliente</h3>", unsafe_allow_html=True)
-        st.info("Ingresa tu cédula para comenzar tu jornada.")
+        st.markdown("<h3 style='text-align: center;'>Bienvenido a la Bitácora</h3>", unsafe_allow_html=True)
+        st.info("Ingresa tu número de cédula para comenzar.")
         
         with st.form("form_login"):
             doc_input = st.text_input("Número de Cédula")
-            submit = st.form_submit_button("▶️ Ingresar al Sistema")
+            submit = st.form_submit_button("▶️ Ingresar")
             
             if submit:
                 if doc_input:
                     c_name = next((c["nombre"] for c in lista_conductores if c["documento"] == doc_input.strip()), None)
                     if c_name:
                         guardar_sesion(doc_input)
+                        st.session_state.paso_actual = 0
                         st.rerun()
                     else:
-                        st.error("❌ Cédula no encontrada. Contacte al administrador.")
+                        st.error("❌ Cédula no encontrada.")
                 else:
                     st.warning("Por favor, ingresa tu cédula.")
     
@@ -193,17 +216,15 @@ if not st.session_state.get("doc_actual"):
                 st.cache_data.clear()
                 st.rerun()
 
-            tab_informes, tab_descargas, tab_listas = st.tabs(["📈 Informes Multi-Cliente", "📥 Descargar Soportes", "⚙️ Administrar Listas"])
+            tab_analisis, tab_descargas, tab_listas = st.tabs(["📈 Informe Multi-Cliente", "📥 Descargar Soportes", "⚙️ Administrar Listas"])
             
-            # --- NUEVA PESTAÑA DE INFORMES ---
-            with tab_informes:
-                st.info("Informe detallado de operación Multi-Cliente.")
+            with tab_analisis:
+                st.info("Informe detallado generado a partir de los registros de GitHub.")
                 df_raw = obtener_todos_los_datos()
                 
                 if df_raw.empty:
                     st.warning("Aún no hay registros para mostrar.")
                 else:
-                    # 1. Procesar datos para agrupar por remesa
                     df_raw['datetime'] = pd.to_datetime(df_raw['fecha_envio'] + ' ' + df_raw['hora_envio'])
                     df_raw['kilometraje'] = pd.to_numeric(df_raw['kilometraje'], errors='coerce')
                     df_raw['id_ciclo'] = df_raw.get('n_remesa', 'SIN_REMESA').astype(str)
@@ -211,16 +232,13 @@ if not st.session_state.get("doc_actual"):
                     informes = []
                     for id_ciclo, group in df_raw.groupby('id_ciclo'):
                         group = group.sort_values('datetime')
-                        
-                        # Identificar los hitos
                         p2 = group[group['_tipo'] == 'inicio_operativo']
                         p3 = group[group['_tipo'] == 'inicio_servicio']
                         p4 = group[group['_tipo'] == 'fin_servicio']
                         p5 = group[group['_tipo'] == 'cierre_jornada']
                         
-                        if p2.empty or p5.empty: continue # Solo mostramos ciclos completos
-                        
-                        # Extraer datos
+                        if p2.empty or p5.empty: continue
+                            
                         km_ini_op = p2.iloc[0]['kilometraje']
                         km_fin_op = p5.iloc[0]['kilometraje']
                         t_ini_op = p2.iloc[0]['datetime']
@@ -256,11 +274,10 @@ if not st.session_state.get("doc_actual"):
                         })
                         
                     if not informes:
-                        st.warning("No se encontraron ciclos completos (que tengan inicio y fin).")
+                        st.warning("No se encontraron ciclos completos.")
                     else:
                         df_informes = pd.DataFrame(informes)
                         
-                        # 2. Panel Estadístico
                         st.markdown("#### Totales Operativos")
                         c1, c2, c3, c4 = st.columns(4)
                         c1.metric("Total Servicios", len(df_informes))
@@ -268,8 +285,6 @@ if not st.session_state.get("doc_actual"):
                         c3.metric("Total KMs Operativos", f"{df_informes['Total KMs Operativos'].sum():,.1f} km")
                         c4.metric("Total Horas", f"{df_informes['Total Horas'].sum():,.1f} h")
                         
-                        # 3. Tabla Visual
-                        st.markdown("#### Detalle de Viajes")
                         def resaltar_fatiga(val):
                             return 'background-color: #fee2e2; color: #991b1b; font-weight: bold;' if val == "⚠️ EXCEDE 12H" else ''
                         
@@ -278,9 +293,6 @@ if not st.session_state.get("doc_actual"):
                             use_container_width=True
                         )
                         
-                        # 4. Botón de Excel
-                        st.markdown("---")
-                        st.markdown("#### Descargar Reporte")
                         buffer = io.BytesIO()
                         with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
                             df_informes.to_excel(writer, index=False, sheet_name='Informe_MultiCliente')
@@ -298,24 +310,44 @@ if not st.session_state.get("doc_actual"):
                 try:
                     repo = _repo()
                     try:
-                        carpetas = repo.get_contents("archivos/MULTICLIENTE")
+                        carpetas = repo.get_contents("archivos")
                     except:
                         carpetas = []
                     
-                    lista_opciones = [c.name for c in carpetas if c.type == "dir"]
-                    if lista_opciones:
-                        seleccion = st.selectbox("Seleccione la carpeta:", lista_opciones)
+                    lista_opciones = []
+                    for c in carpetas:
+                        if c.type == "dir":
+                            try:
+                                subcarpetas = repo.get_contents(c.path)
+                                for sub in subcarpetas:
+                                    if sub.type == "dir":
+                                        lista_opciones.append(f"{c.name}/{sub.name}")
+                            except:
+                                pass
+                    
+                    if not lista_opciones:
+                        st.warning("No hay carpetas de soportes creadas aún.")
+                    else:
+                        seleccion = st.selectbox("Seleccione la carpeta a descargar:", lista_opciones)
                         if st.button("Generar ZIP"):
-                            with st.spinner("Comprimiendo..."):
+                            with st.spinner("Comprimiendo archivos..."):
                                 zip_buffer = io.BytesIO()
                                 with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
-                                    ruta = f"archivos/MULTICLIENTE/{seleccion}"
-                                    for arch in repo.get_contents(ruta):
-                                        if arch.type == "file": zip_file.writestr(arch.name, arch.decoded_content)
-                                zip_buffer.seek(0)
-                                st.download_button("📥 Descargar ZIP", zip_buffer, f"{seleccion}.zip", "application/zip")
+                                    ruta = f"archivos/{seleccion}"
+                                    archivos_github = repo.get_contents(ruta)
+                                    for arch in archivos_github:
+                                        if arch.type == "file":
+                                            zip_file.writestr(arch.name, arch.decoded_content)
+                                    zip_buffer.seek(0)
+                                    st.download_button(
+                                        label="📥 Descargar ZIP de Soportes",
+                                        data=zip_buffer,
+                                        file_name=f"{seleccion.replace('/', '_')}.zip",
+                                        mime="application/zip",
+                                        type="primary"
+                                    )
                 except Exception as e:
-                    st.error(f"Error: {e}")
+                    st.error(f"Error al listar carpetas: {e}")
 
             with tab_listas:
                 t1, t2, t3 = st.tabs(["Conductores", "Placas", "Clientes"])
@@ -339,7 +371,7 @@ if not st.session_state.get("doc_actual"):
                     st.dataframe(pd.DataFrame(lista_clientes, columns=["Cliente"]))
 
 # ==========================================
-# VISTA CONDUCTOR MULTI-CLIENTE
+# VISTA CONDUCTOR (SI YA HAY SESIÓN)
 # ==========================================
 else:
     coords_gps = obtener_datos_tiempo_real()
@@ -367,6 +399,7 @@ else:
         except Exception as e:
             st.error(f"❌ Error de conexión: {e}")
 
+    # --- FORMULARIO MULTI-CLIENTE ---
     tab_multi = st.tabs(["🚚 Bitácora Multi-Cliente"])
     
     with tab_multi[0]:
@@ -374,11 +407,12 @@ else:
         st.markdown(f"<p style='text-align: center; color: #64748b;'>Conductor: <b>{conductor}</b></p>", unsafe_allow_html=True)
         st.markdown(f"<p style='text-align: center; color: #64748b;'>Hora: {obtener_hora_colombia().strftime('%H:%M:%S')}</p>", unsafe_allow_html=True)
         
-        tabs = st.tabs(["1. Datos", "2. Inicio Operativo", "3. Inicio Servicio", "4. Fin Servicio", "5. Cierre"])
-        
         if "remesa_actual" not in st.session_state: st.session_state.remesa_actual = ""
 
-        with tabs[0]:
+        pasos = ["1. Datos", "2. Inicio Operativo", "3. Inicio Servicio", "4. Fin Servicio", "5. Cierre"]
+        st.progress((st.session_state.paso_actual + 1) / len(pasos), text=f"Paso {st.session_state.paso_actual + 1} de {len(pasos)}")
+
+        if st.session_state.paso_actual == 0:
             with st.form("form_multi_1"):
                 st.markdown("#### Información del Viaje")
                 num_remesa = st.text_input("N° Remesa *")
@@ -386,19 +420,20 @@ else:
                 num_asignado = st.text_input("N° Asignado")
                 num_viaje = st.text_input("N° de Viaje")
                 ceco = st.text_input("Centro de Costos (CeCo) *")
-                
                 placa = st.selectbox("Placa *", lista_placas)
                 cliente = st.selectbox("Cliente *", lista_clientes)
                 
-                if st.form_submit_button("Guardar Datos"):
+                if st.form_submit_button("Guardar Datos y Continuar"):
                     st.session_state.remesa_actual = num_remesa
-                    st.success("✅ Datos guardados. Por favor, diríjase a la pestaña **2. Inicio Operativo**.")
-        
-        with tabs[1]:
+                    st.session_state.paso_actual = 1
+                    st.rerun()
+
+        elif st.session_state.paso_actual == 1:
             with st.form("form_multi_2"):
+                st.markdown("#### Inicio Operativo (Salida de Base)")
                 km = st.number_input("Kilometraje Salida *", min_value=0.0)
                 foto = st.camera_input("Foto Odómetro *", key="cam_m2")
-                if st.form_submit_button("Registrar Salida"):
+                if st.form_submit_button("Registrar Salida y Continuar"):
                     if not foto: st.error("La fotografía es obligatoria.")
                     else:
                         datos = {
@@ -408,13 +443,15 @@ else:
                             "ceco": ceco, "cliente": cliente, "kilometraje": km
                         }
                         procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto)], f"REMESA_{st.session_state.remesa_actual}")
-                        st.success("✅ Datos guardados. Por favor, diríjase a la pestaña **3. Inicio Servicio**.")
+                        st.session_state.paso_actual = 2
+                        st.rerun()
 
-        with tabs[2]:
+        elif st.session_state.paso_actual == 2:
             with st.form("form_multi_3"):
+                st.markdown("#### Inicio Servicio (Llegada al Cliente)")
                 km3 = st.number_input("Kilometraje Servicio *", min_value=0.0)
                 foto3 = st.camera_input("Foto Odómetro *", key="cam_m3")
-                if st.form_submit_button("Iniciar Servicio"):
+                if st.form_submit_button("Iniciar Servicio y Continuar"):
                     if not foto3: st.error("La fotografía es obligatoria.")
                     else:
                         datos = {
@@ -424,17 +461,18 @@ else:
                             "ceco": ceco, "cliente": cliente, "kilometraje": km3
                         }
                         procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto3)], f"REMESA_{st.session_state.remesa_actual}")
-                        st.success("✅ Datos guardados. Por favor, diríjase a la pestaña **4. Fin Servicio**.")
+                        st.session_state.paso_actual = 3
+                        st.rerun()
 
-        with tabs[3]:
+        elif st.session_state.paso_actual == 3:
             with st.form("form_multi_4"):
+                st.markdown("#### Fin Servicio (Entrega)")
                 km4 = st.number_input("Kilometraje Fin *", min_value=0.0)
                 foto_odo = st.camera_input("Foto Odómetro *", key="cam_m4")
-                
                 st.markdown("**Adjuntar Planilla (PDF o Imagen)**")
-                pdf = st.file_uploader("Sube la planilla (PDF o Imagen) *", type=["pdf", "jpg", "jpeg", "png"], key="m4_pdf")
+                pdf = st.file_uploader("Sube la planilla *", type=["pdf", "jpg", "jpeg", "png"], key="m4_pdf")
                 
-                if st.form_submit_button("Finalizar Servicio"):
+                if st.form_submit_button("Finalizar Servicio y Continuar"):
                     if not foto_odo or not pdf: st.error("Todos los archivos son obligatorios.")
                     else:
                         datos = {
@@ -444,10 +482,12 @@ else:
                             "ceco": ceco, "cliente": cliente, "kilometraje": km4
                         }
                         procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto_odo), preparar_archivo(pdf)], f"REMESA_{st.session_state.remesa_actual}")
-                        st.success("✅ Datos guardados. Por favor, diríjase a la pestaña **5. Cierre**.")
+                        st.session_state.paso_actual = 4
+                        st.rerun()
 
-        with tabs[4]:
+        elif st.session_state.paso_actual == 4:
             with st.form("form_multi_5"):
+                st.markdown("#### Cierre de Jornada")
                 km5 = st.number_input("Kilometraje Cierre *", min_value=0.0)
                 foto5 = st.camera_input("Foto Odómetro *", key="cam_m5")
                 if st.form_submit_button("Cerrar Jornada"):
@@ -460,8 +500,10 @@ else:
                             "ceco": ceco, "cliente": cliente, "kilometraje": km5
                         }
                         procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto5)], f"REMESA_{st.session_state.remesa_actual}")
-                        st.success("✅ Jornada cerrada con éxito.")
+                        st.success("✅ Jornada cerrada con éxito. ¡Buen trabajo!")
+                        st.session_state.paso_actual = 5
             
             st.markdown("---")
             if st.button("🔒 Finalizar y Siguiente Registro", type="primary"):
+                st.session_state.paso_actual = 0
                 cerrar_sesion()
