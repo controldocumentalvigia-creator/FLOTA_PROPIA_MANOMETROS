@@ -9,6 +9,7 @@ import pytz
 import zipfile
 import base64
 from github import Github, GithubException
+from streamlit_js_eval import streamlit_js_eval
 
 # ==========================================
 # CONFIGURACIÓN GENERAL
@@ -20,6 +21,25 @@ def obtener_hora_colombia():
 def _repo():
     g = Github(st.secrets["GITHUB_TOKEN"])
     return g.get_repo(st.secrets["GITHUB_REPO"])
+
+# ==========================================
+# PERSISTENCIA DE SESIÓN (LOCAL STORAGE)
+# ==========================================
+# Guarda la sesión en el navegador para que no se pierda al recargar
+def guardar_sesion_local(doc, paso, remesa):
+    val = f"{doc}|{paso}|{remesa}"
+    streamlit_js_eval(js_expressions=f"localStorage.setItem('vse_session', '{val}')", key="save_session")
+
+def leer_sesion_local():
+    val = streamlit_js_eval(js_expressions="localStorage.getItem('vse_session')", key="read_session")
+    if val and val != "None":
+        partes = val.split("|")
+        if len(partes) == 3:
+            return partes[0], int(partes[1]), partes[2]
+    return None, 0, ""
+
+def limpiar_sesion_local():
+    streamlit_js_eval(js_expressions="localStorage.removeItem('vse_session')", key="clear_session")
 
 # ==========================================
 # FUNCIONES DE GITHUB
@@ -139,22 +159,25 @@ def obtener_gps_forzado():
 if "es_admin" not in st.session_state: st.session_state.es_admin = False
 if "paso_actual" not in st.session_state: st.session_state.paso_actual = 0
 if "datos_viaje" not in st.session_state: st.session_state.datos_viaje = {}
+if "doc_actual" not in st.session_state: st.session_state.doc_actual = None
 
-if "doc" in st.query_params and "doc_actual" not in st.session_state:
-    st.query_params.clear()
-
-if "doc_actual" not in st.session_state:
-    st.session_state.doc_actual = None
+# Al iniciar, intentamos recuperar la sesión del navegador
+if st.session_state.doc_actual is None:
+    doc_guardado, paso_guardado, remesa_guardada = leer_sesion_local()
+    if doc_guardado:
+        st.session_state.doc_actual = doc_guardado
+        st.session_state.paso_actual = paso_guardado
+        st.session_state.datos_viaje = {"remesa": remesa_guardada}
 
 def guardar_sesion(doc):
-    st.query_params["doc"] = doc
     st.session_state.doc_actual = doc
     st.session_state.paso_actual = 0
     st.session_state.datos_viaje = {}
+    guardar_sesion_local(doc, 0, "")
 
 def cerrar_sesion():
-    st.query_params.clear()
     st.session_state.clear()
+    limpiar_sesion_local()
     st.rerun()
 
 # ==========================================
@@ -467,10 +490,10 @@ elif st.session_state.get("doc_actual"):
     with tab_multi[0]:
         st.markdown(f"<h2 style='text-align: center;'>Bitácora Multi-Cliente</h2>", unsafe_allow_html=True)
         st.markdown(f"<p style='text-align: center; color: #64748b;'>Conductor: <b>{conductor}</b></p>", unsafe_allow_html=True)
+        st.markdown(f"<p style='text-align: center; color: #64748b;'>Hora: {obtener_hora_colombia().strftime('%H:%M:%S')}</p>", unsafe_allow_html=True)
         
         pasos = ["1. Datos", "2. Inicio Operativo", "3. Inicio Servicio", "4. Fin Servicio", "5. Cierre"]
         
-        # Corrección de la barra de progreso para evitar el error de rango
         if st.session_state.paso_actual < len(pasos):
             progreso = (st.session_state.paso_actual + 1) / len(pasos)
             st.progress(progreso, text=f"Paso {st.session_state.paso_actual + 1} de {len(pasos)}")
@@ -490,15 +513,16 @@ elif st.session_state.get("doc_actual"):
                 
                 if st.form_submit_button("Guardar Datos y Continuar"):
                     st.session_state.datos_viaje = {
-                        "remesa": num_remesa,
-                        "orden": num_orden,
-                        "asignado": num_asignado,
-                        "viaje": num_viaje,
+                        "n_remesa": num_remesa,
+                        "n_orden": num_orden,
+                        "n_asignado": num_asignado,
+                        "n_viaje": num_viaje,
                         "ceco": ceco,
                         "placa": placa_sel,
                         "cliente": cliente_sel
                     }
                     st.session_state.paso_actual = 1
+                    guardar_sesion_local(st.session_state.doc_actual, 1, num_remesa)
                     st.rerun()
 
         elif st.session_state.paso_actual == 1:
@@ -515,8 +539,9 @@ elif st.session_state.get("doc_actual"):
                             "documento": st.session_state.doc_actual, 
                             "kilometraje": km
                         })
-                        procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto)], f"REMESA_{datos['remesa']}")
+                        procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto)], f"REMESA_{datos.get('n_remesa', 'SIN_REMESA')}")
                         st.session_state.paso_actual = 2
+                        guardar_sesion_local(st.session_state.doc_actual, 2, datos.get('n_remesa', ''))
                         st.rerun()
 
         elif st.session_state.paso_actual == 2:
@@ -533,8 +558,9 @@ elif st.session_state.get("doc_actual"):
                             "documento": st.session_state.doc_actual, 
                             "kilometraje": km3
                         })
-                        procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto3)], f"REMESA_{datos['remesa']}")
+                        procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto3)], f"REMESA_{datos.get('n_remesa', 'SIN_REMESA')}")
                         st.session_state.paso_actual = 3
+                        guardar_sesion_local(st.session_state.doc_actual, 3, datos.get('n_remesa', ''))
                         st.rerun()
 
         elif st.session_state.paso_actual == 3:
@@ -554,8 +580,9 @@ elif st.session_state.get("doc_actual"):
                             "documento": st.session_state.doc_actual, 
                             "kilometraje": km4
                         })
-                        procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto_odo), preparar_archivo(pdf)], f"REMESA_{datos['remesa']}")
+                        procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto_odo), preparar_archivo(pdf)], f"REMESA_{datos.get('n_remesa', 'SIN_REMESA')}")
                         st.session_state.paso_actual = 4
+                        guardar_sesion_local(st.session_state.doc_actual, 4, datos.get('n_remesa', ''))
                         st.rerun()
 
         elif st.session_state.paso_actual == 4:
@@ -572,15 +599,16 @@ elif st.session_state.get("doc_actual"):
                             "documento": st.session_state.doc_actual, 
                             "kilometraje": km5
                         })
-                        procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto5)], f"REMESA_{datos['remesa']}")
+                        procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto5)], f"REMESA_{datos.get('n_remesa', 'SIN_REMESA')}")
                         st.session_state.paso_actual = 5
+                        guardar_sesion_local(st.session_state.doc_actual, 5, datos.get('n_remesa', ''))
                         st.rerun()
 
-        # Bloque final para cuando el paso es 5
         if st.session_state.paso_actual == 5:
             st.success("✅ Jornada cerrada con éxito. ¡Buen trabajo!")
             st.markdown("---")
             if st.button("🔒 Finalizar y Siguiente Registro", type="primary"):
                 st.session_state.paso_actual = 0
                 st.session_state.datos_viaje = {}
-                cerrar_sesion()
+                limpiar_sesion_local()
+                st.rerun()
