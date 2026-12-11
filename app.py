@@ -161,7 +161,7 @@ st.markdown("""
     .stApp { background-color: #f4f7f6; }
     h1, h2, h3 { color: #1a365d; font-weight: 700; }
     
-    /* Estilo de Tarjetas usando st.container */
+    /* Estilo de Tarjetas */
     [data-testid="stVerticalBlock"] > [style*="flex-direction: column;"] > [data-testid="stVerticalBlock"] {
         background-color: white;
         padding: 25px;
@@ -261,7 +261,6 @@ if st.session_state.get("es_admin"):
 
     tab_analisis, tab_descargas, tab_limpieza, tab_listas = st.tabs(["📈 Informe", "📥 Descargar Soportes", "🗑️ Limpieza Semanal", "⚙️ Administrar Listas"])
     
-    # --- INFORME ---
     with tab_analisis:
         st.info("Informe detallado generado a partir de los registros de Multi-Cliente.")
         df_raw = obtener_todos_los_datos()
@@ -349,7 +348,6 @@ if st.session_state.get("es_admin"):
                     type="primary"
                 )
 
-    # --- DESCARGAS ---
     with tab_descargas:
         st.subheader("Descargar Soportes por Remesa")
         try:
@@ -394,7 +392,6 @@ if st.session_state.get("es_admin"):
         except Exception as e:
             st.error(f"Error al listar carpetas: {e}")
 
-    # --- LIMPIEZA ---
     with tab_limpieza:
         st.subheader("Limpieza de Soportes Semanales")
         st.warning("⚠️ Esta acción eliminará permanentemente los archivos de la remesa seleccionada en GitHub. Asegúrate de haberlos descargado antes de continuar.")
@@ -423,7 +420,6 @@ if st.session_state.get("es_admin"):
         except Exception as e:
             st.error(f"Error al listar remesas: {e}")
 
-    # --- LISTAS ---
     with tab_listas:
         t1, t2, t3 = st.tabs(["Conductores", "Placas", "Clientes"])
         with t1:
