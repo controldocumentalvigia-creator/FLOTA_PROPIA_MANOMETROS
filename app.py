@@ -92,7 +92,7 @@ def guardar_envio_github(tipo_servicio, datos, archivos, subcarpeta):
         except Exception as e:
             st.error(f"Error subiendo archivo: {e}")
 
-    # INYECTAMOS LA REMESA EN EL JSON PARA QUE EL ADMIN LA ENCUENTRE
+    # INYECCIÓN OBLIGATORIA DE LA REMESA
     datos["n_remesa"] = subcarpeta.replace("REMESA_", "")
     datos["_tipo"] = tipo_servicio
     datos["_subcarpeta"] = subcarpeta
@@ -285,15 +285,16 @@ elif st.session_state.get("es_admin"):
         else:
             df_raw['datetime'] = pd.to_datetime(df_raw['fecha_envio'] + ' ' + df_raw['hora_envio'], errors='coerce')
             df_raw['kilometraje'] = pd.to_numeric(df_raw['kilometraje'], errors='coerce')
+            
+            # Aseguramos que la remesa sea string para agrupar bien (soporta alfanumérico)
             df_raw['n_remesa'] = df_raw['n_remesa'].astype(str).str.strip()
             
             informes = []
             for id_ciclo, group in df_raw.groupby('n_remesa'):
                 group = group.sort_values('datetime')
                 
+                # Buscamos los tipos permitiendo que falten, pero necesitamos inicio y fin
                 p2 = group[group['_tipo'] == 'inicio_operativo']
-                p3 = group[group['_tipo'] == 'inicio_servicio']
-                p4 = group[group['_tipo'] == 'fin_servicio']
                 p5 = group[group['_tipo'] == 'cierre_jornada']
                 
                 if p2.empty or p5.empty: continue
@@ -302,6 +303,9 @@ elif st.session_state.get("es_admin"):
                 km_fin_op = p5.iloc[0]['kilometraje']
                 t_ini_op = p2.iloc[0]['datetime']
                 t_fin_op = p5.iloc[0]['datetime']
+                
+                p3 = group[group['_tipo'] == 'inicio_servicio']
+                p4 = group[group['_tipo'] == 'fin_servicio']
                 
                 km_ini_serv = p3.iloc[0]['kilometraje'] if not p3.empty else km_ini_op
                 km_fin_serv = p4.iloc[0]['kilometraje'] if not p4.empty else km_ini_serv
