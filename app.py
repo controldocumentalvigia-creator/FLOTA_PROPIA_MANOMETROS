@@ -138,8 +138,6 @@ def obtener_gps_forzado():
 # ==========================================
 if "es_admin" not in st.session_state: st.session_state.es_admin = False
 if "paso_actual" not in st.session_state: st.session_state.paso_actual = 0
-
-# Inicializamos variables de datos del viaje para que persistan
 if "datos_viaje" not in st.session_state: st.session_state.datos_viaje = {}
 
 if "doc" in st.query_params and "doc_actual" not in st.session_state:
@@ -152,7 +150,7 @@ def guardar_sesion(doc):
     st.query_params["doc"] = doc
     st.session_state.doc_actual = doc
     st.session_state.paso_actual = 0
-    st.session_state.datos_viaje = {} # Limpiamos datos al iniciar nuevo viaje
+    st.session_state.datos_viaje = {}
 
 def cerrar_sesion():
     st.query_params.clear()
@@ -471,7 +469,13 @@ elif st.session_state.get("doc_actual"):
         st.markdown(f"<p style='text-align: center; color: #64748b;'>Conductor: <b>{conductor}</b></p>", unsafe_allow_html=True)
         
         pasos = ["1. Datos", "2. Inicio Operativo", "3. Inicio Servicio", "4. Fin Servicio", "5. Cierre"]
-        st.progress((st.session_state.paso_actual + 1) / len(pasos), text=f"Paso {st.session_state.paso_actual + 1} de {len(pasos)}")
+        
+        # Corrección de la barra de progreso para evitar el error de rango
+        if st.session_state.paso_actual < len(pasos):
+            progreso = (st.session_state.paso_actual + 1) / len(pasos)
+            st.progress(progreso, text=f"Paso {st.session_state.paso_actual + 1} de {len(pasos)}")
+        else:
+            st.progress(1.0, text="✅ Registro Completado")
 
         if st.session_state.paso_actual == 0:
             with st.form("form_multi_1"):
@@ -569,10 +573,14 @@ elif st.session_state.get("doc_actual"):
                             "kilometraje": km5
                         })
                         procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto5)], f"REMESA_{datos['remesa']}")
-                        st.success("✅ Jornada cerrada con éxito. ¡Buen trabajo!")
                         st.session_state.paso_actual = 5
-            
+                        st.rerun()
+
+        # Bloque final para cuando el paso es 5
+        if st.session_state.paso_actual == 5:
+            st.success("✅ Jornada cerrada con éxito. ¡Buen trabajo!")
             st.markdown("---")
             if st.button("🔒 Finalizar y Siguiente Registro", type="primary"):
                 st.session_state.paso_actual = 0
+                st.session_state.datos_viaje = {}
                 cerrar_sesion()
