@@ -137,15 +137,20 @@ def obtener_gps_forzado():
 # ESTADO Y SESIÓN
 # ==========================================
 if "es_admin" not in st.session_state: st.session_state.es_admin = False
-if "doc_actual" not in st.session_state:
-    query_params = st.query_params
-    st.session_state.doc_actual = query_params.get("doc", None)
 if "paso_actual" not in st.session_state: st.session_state.paso_actual = 0
 if "remesa_actual" not in st.session_state: st.session_state.remesa_actual = ""
+
+# Limpiar URL si no hay sesión (para forzar tarjetas)
+if "doc" in st.query_params and "doc_actual" not in st.session_state:
+    st.query_params.clear()
+
+if "doc_actual" not in st.session_state:
+    st.session_state.doc_actual = None
 
 def guardar_sesion(doc):
     st.query_params["doc"] = doc
     st.session_state.doc_actual = doc
+    st.session_state.paso_actual = 0
 
 def cerrar_sesion():
     st.query_params.clear()
@@ -153,30 +158,19 @@ def cerrar_sesion():
     st.rerun()
 
 # ==========================================
-# ESTILOS, HEADER Y TARJETAS
+# ESTILOS Y HEADER
 # ==========================================
 st.set_page_config(page_title="Vigía Multi-Cliente", page_icon="🚚", layout="wide")
 st.markdown("""
     <style>
     .stApp { background-color: #f4f7f6; }
     h1, h2, h3 { color: #1a365d; font-weight: 700; }
-    
-    /* Estilo de Tarjetas */
     [data-testid="stVerticalBlock"] > [style*="flex-direction: column;"] > [data-testid="stVerticalBlock"] {
-        background-color: white;
-        padding: 25px;
-        border-radius: 15px;
-        box-shadow: 0 8px 16px rgba(0,0,0,0.08);
-        border-top: 6px solid #1e3a8a;
+        background-color: white; padding: 25px; border-radius: 15px;
+        box-shadow: 0 8px 16px rgba(0,0,0,0.08); border-top: 6px solid #1e3a8a;
     }
-
     .card-title { color: #1a365d; font-size: 22px; font-weight: 800; margin-bottom: 15px; text-align: center; }
-    
-    .stButton button { 
-        background-color: #1e3a8a; color: white; border-radius: 8px; 
-        padding: 12px; font-weight: 600; font-size: 16px; width: 100%; 
-        border: none; transition: 0.3s;
-    }
+    .stButton button { background-color: #1e3a8a; color: white; border-radius: 8px; padding: 12px; font-weight: 600; font-size: 16px; width: 100%; border: none; transition: 0.3s; }
     .stButton button:hover { background-color: #2563eb; transform: translateY(-2px); }
     .stTextInput input { border-radius: 8px !important; border: 1px solid #cbd5e0; padding: 10px; }
     .danger-btn button { background-color: #dc2626 !important; }
@@ -213,7 +207,6 @@ lista_placas = obtener_lista_config("config/placas.json") or ["ABC123"]
 # 1. PANTALLA DE INICIO (TARJETAS)
 # ==========================================
 if not st.session_state.get("doc_actual") and not st.session_state.get("es_admin"):
-    
     col1, col2 = st.columns(2, gap="large")
     
     with col1:
@@ -226,7 +219,6 @@ if not st.session_state.get("doc_actual") and not st.session_state.get("es_admin
                         c_name = next((c["nombre"] for c in lista_conductores if c["documento"] == doc_input.strip()), None)
                         if c_name:
                             guardar_sesion(doc_input)
-                            st.session_state.paso_actual = 0
                             st.rerun()
                         else:
                             st.error("❌ Cédula no encontrada.")
@@ -246,9 +238,9 @@ if not st.session_state.get("doc_actual") and not st.session_state.get("es_admin
                         st.error("Contraseña incorrecta")
 
 # ==========================================
-# 2. VISTA ADMINISTRADOR
+# 2. VISTA ADMINISTRADOR (CON INFORME COMPLETO)
 # ==========================================
-if st.session_state.get("es_admin"):
+elif st.session_state.get("es_admin"):
     if st.button("⬅️ Volver al Inicio"):
         st.session_state.es_admin = False
         st.rerun()
@@ -261,6 +253,7 @@ if st.session_state.get("es_admin"):
 
     tab_analisis, tab_descargas, tab_limpieza, tab_listas = st.tabs(["📈 Informe", "📥 Descargar Soportes", "🗑️ Limpieza Semanal", "⚙️ Administrar Listas"])
     
+    # --- INFORME (Recuperado) ---
     with tab_analisis:
         st.info("Informe detallado generado a partir de los registros de Multi-Cliente.")
         df_raw = obtener_todos_los_datos()
@@ -442,7 +435,7 @@ if st.session_state.get("es_admin"):
             st.dataframe(pd.DataFrame(lista_clientes, columns=["Cliente"]))
 
 # ==========================================
-# 3. VISTA CONDUCTOR (SI YA HAY SESIÓN)
+# 3. VISTA CONDUCTOR
 # ==========================================
 elif st.session_state.get("doc_actual"):
     coords_gps = obtener_gps_forzado()
@@ -475,12 +468,10 @@ elif st.session_state.get("doc_actual"):
     with tab_multi[0]:
         st.markdown(f"<h2 style='text-align: center;'>Bitácora Multi-Cliente</h2>", unsafe_allow_html=True)
         st.markdown(f"<p style='text-align: center; color: #64748b;'>Conductor: <b>{conductor}</b></p>", unsafe_allow_html=True)
-        st.markdown(f"<p style='text-align: center; color: #64748b;'>Hora: {obtener_hora_colombia().strftime('%H:%M:%S')}</p>", unsafe_allow_html=True)
         
         pasos = ["1. Datos", "2. Inicio Operativo", "3. Inicio Servicio", "4. Fin Servicio", "5. Cierre"]
         st.progress((st.session_state.paso_actual + 1) / len(pasos), text=f"Paso {st.session_state.paso_actual + 1} de {len(pasos)}")
 
-        # Pestaña 1
         if st.session_state.paso_actual == 0:
             with st.form("form_multi_1"):
                 st.markdown("#### Información del Viaje")
@@ -497,7 +488,6 @@ elif st.session_state.get("doc_actual"):
                     st.session_state.paso_actual = 1
                     st.rerun()
 
-        # Pestaña 2
         elif st.session_state.paso_actual == 1:
             with st.form("form_multi_2"):
                 st.markdown("#### Inicio Operativo (Salida de Base)")
@@ -516,7 +506,6 @@ elif st.session_state.get("doc_actual"):
                         st.session_state.paso_actual = 2
                         st.rerun()
 
-        # Pestaña 3
         elif st.session_state.paso_actual == 2:
             with st.form("form_multi_3"):
                 st.markdown("#### Inicio Servicio (Llegada al Cliente)")
@@ -535,7 +524,6 @@ elif st.session_state.get("doc_actual"):
                         st.session_state.paso_actual = 3
                         st.rerun()
 
-        # Pestaña 4
         elif st.session_state.paso_actual == 3:
             with st.form("form_multi_4"):
                 st.markdown("#### Fin Servicio (Entrega)")
@@ -557,7 +545,6 @@ elif st.session_state.get("doc_actual"):
                         st.session_state.paso_actual = 4
                         st.rerun()
 
-        # Pestaña 5
         elif st.session_state.paso_actual == 4:
             with st.form("form_multi_5"):
                 st.markdown("#### Cierre de Jornada")
