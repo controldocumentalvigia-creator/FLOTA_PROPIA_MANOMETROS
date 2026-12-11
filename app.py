@@ -138,9 +138,10 @@ def obtener_gps_forzado():
 # ==========================================
 if "es_admin" not in st.session_state: st.session_state.es_admin = False
 if "paso_actual" not in st.session_state: st.session_state.paso_actual = 0
-if "remesa_actual" not in st.session_state: st.session_state.remesa_actual = ""
 
-# Limpiar URL si no hay sesión (para forzar tarjetas)
+# Inicializamos variables de datos del viaje para que persistan
+if "datos_viaje" not in st.session_state: st.session_state.datos_viaje = {}
+
 if "doc" in st.query_params and "doc_actual" not in st.session_state:
     st.query_params.clear()
 
@@ -151,6 +152,7 @@ def guardar_sesion(doc):
     st.query_params["doc"] = doc
     st.session_state.doc_actual = doc
     st.session_state.paso_actual = 0
+    st.session_state.datos_viaje = {} # Limpiamos datos al iniciar nuevo viaje
 
 def cerrar_sesion():
     st.query_params.clear()
@@ -238,7 +240,7 @@ if not st.session_state.get("doc_actual") and not st.session_state.get("es_admin
                         st.error("Contraseña incorrecta")
 
 # ==========================================
-# 2. VISTA ADMINISTRADOR (CON INFORME COMPLETO)
+# 2. VISTA ADMINISTRADOR
 # ==========================================
 elif st.session_state.get("es_admin"):
     if st.button("⬅️ Volver al Inicio"):
@@ -253,7 +255,6 @@ elif st.session_state.get("es_admin"):
 
     tab_analisis, tab_descargas, tab_limpieza, tab_listas = st.tabs(["📈 Informe", "📥 Descargar Soportes", "🗑️ Limpieza Semanal", "⚙️ Administrar Listas"])
     
-    # --- INFORME (Recuperado) ---
     with tab_analisis:
         st.info("Informe detallado generado a partir de los registros de Multi-Cliente.")
         df_raw = obtener_todos_los_datos()
@@ -480,11 +481,19 @@ elif st.session_state.get("doc_actual"):
                 num_asignado = st.text_input("N° Asignado")
                 num_viaje = st.text_input("N° de Viaje")
                 ceco = st.text_input("Centro de Costos (CeCo) *")
-                placa = st.selectbox("Placa *", lista_placas)
-                cliente = st.selectbox("Cliente *", lista_clientes)
+                placa_sel = st.selectbox("Placa *", lista_placas)
+                cliente_sel = st.selectbox("Cliente *", lista_clientes)
                 
                 if st.form_submit_button("Guardar Datos y Continuar"):
-                    st.session_state.remesa_actual = num_remesa
+                    st.session_state.datos_viaje = {
+                        "remesa": num_remesa,
+                        "orden": num_orden,
+                        "asignado": num_asignado,
+                        "viaje": num_viaje,
+                        "ceco": ceco,
+                        "placa": placa_sel,
+                        "cliente": cliente_sel
+                    }
                     st.session_state.paso_actual = 1
                     st.rerun()
 
@@ -496,13 +505,13 @@ elif st.session_state.get("doc_actual"):
                 if st.form_submit_button("Registrar Salida y Continuar"):
                     if not foto: st.error("La fotografía es obligatoria.")
                     else:
-                        datos = {
-                            "conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, 
-                            "n_remesa": st.session_state.remesa_actual, "n_orden": num_orden, 
-                            "n_asignado": num_asignado, "n_viaje": num_viaje, 
-                            "ceco": ceco, "cliente": cliente, "kilometraje": km
-                        }
-                        procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto)], f"REMESA_{st.session_state.remesa_actual}")
+                        datos = st.session_state.datos_viaje.copy()
+                        datos.update({
+                            "conductor": conductor, 
+                            "documento": st.session_state.doc_actual, 
+                            "kilometraje": km
+                        })
+                        procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto)], f"REMESA_{datos['remesa']}")
                         st.session_state.paso_actual = 2
                         st.rerun()
 
@@ -514,13 +523,13 @@ elif st.session_state.get("doc_actual"):
                 if st.form_submit_button("Iniciar Servicio y Continuar"):
                     if not foto3: st.error("La fotografía es obligatoria.")
                     else:
-                        datos = {
-                            "conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, 
-                            "n_remesa": st.session_state.remesa_actual, "n_orden": num_orden, 
-                            "n_asignado": num_asignado, "n_viaje": num_viaje, 
-                            "ceco": ceco, "cliente": cliente, "kilometraje": km3
-                        }
-                        procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto3)], f"REMESA_{st.session_state.remesa_actual}")
+                        datos = st.session_state.datos_viaje.copy()
+                        datos.update({
+                            "conductor": conductor, 
+                            "documento": st.session_state.doc_actual, 
+                            "kilometraje": km3
+                        })
+                        procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto3)], f"REMESA_{datos['remesa']}")
                         st.session_state.paso_actual = 3
                         st.rerun()
 
@@ -535,13 +544,13 @@ elif st.session_state.get("doc_actual"):
                 if st.form_submit_button("Finalizar Servicio y Continuar"):
                     if not foto_odo or not pdf: st.error("Todos los archivos son obligatorios.")
                     else:
-                        datos = {
-                            "conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, 
-                            "n_remesa": st.session_state.remesa_actual, "n_orden": num_orden, 
-                            "n_asignado": num_asignado, "n_viaje": num_viaje, 
-                            "ceco": ceco, "cliente": cliente, "kilometraje": km4
-                        }
-                        procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto_odo), preparar_archivo(pdf)], f"REMESA_{st.session_state.remesa_actual}")
+                        datos = st.session_state.datos_viaje.copy()
+                        datos.update({
+                            "conductor": conductor, 
+                            "documento": st.session_state.doc_actual, 
+                            "kilometraje": km4
+                        })
+                        procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto_odo), preparar_archivo(pdf)], f"REMESA_{datos['remesa']}")
                         st.session_state.paso_actual = 4
                         st.rerun()
 
@@ -553,13 +562,13 @@ elif st.session_state.get("doc_actual"):
                 if st.form_submit_button("Cerrar Jornada"):
                     if not foto5: st.error("La fotografía es obligatoria.")
                     else:
-                        datos = {
-                            "conductor": conductor, "documento": st.session_state.doc_actual, "placa": placa, 
-                            "n_remesa": st.session_state.remesa_actual, "n_orden": num_orden, 
-                            "n_asignado": num_asignado, "n_viaje": num_viaje, 
-                            "ceco": ceco, "cliente": cliente, "kilometraje": km5
-                        }
-                        procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto5)], f"REMESA_{st.session_state.remesa_actual}")
+                        datos = st.session_state.datos_viaje.copy()
+                        datos.update({
+                            "conductor": conductor, 
+                            "documento": st.session_state.doc_actual, 
+                            "kilometraje": km5
+                        })
+                        procesar_envio("MULTICLIENTE", datos, [preparar_archivo(foto5)], f"REMESA_{datos['remesa']}")
                         st.success("✅ Jornada cerrada con éxito. ¡Buen trabajo!")
                         st.session_state.paso_actual = 5
             
