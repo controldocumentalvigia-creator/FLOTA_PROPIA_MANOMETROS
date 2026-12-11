@@ -1,0 +1,21 @@
+{
+  "remesa": "345",
+  "orden": "345",
+  "asignado": "356",
+  "viaje": "78",
+  "ceco": "6899",
+  "placa": "BBC123",
+  "cliente": "VIGIA SERVICIO ESPECIAL",
+  "conductor": "CARO RODRIGUEZ",
+  "documento": "1026296507",
+  "kilometraje": 2356.0,
+  "gps": "Buscando GPS...",
+  "hora_envio": "23:57:16",
+  "fecha_envio": "2026-12-10",
+  "_tipo": "MULTICLIENTE",
+  "_subcarpeta": "REMESA_345",
+  "_enviado_en": "2026-12-11T04:57:18",
+  "_archivos": [
+    "https://raw.githubusercontent.com/controldocumentalvigia-creator/FLOTA_PROPIA_MANOMETROS/main/archivos/MULTICLIENTE/REMESA_345/20261211_045717_CARO_RODRIGUEZ_1.jpg"
+  ]
+}
